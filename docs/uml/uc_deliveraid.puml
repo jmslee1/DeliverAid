@@ -1,0 +1,96 @@
+' File: uc_deliveraid.puml
+' Author: James Lee
+' Project: DeliverAid – Use Case Diagram
+@startuml
+title DeliverAid – Courier Dispatch Prototype
+left to right direction
+skinparam usecase {
+  BackgroundColor LightBlue
+  BorderColor DarkBlue
+  ArrowColor Navy
+}
+
+' ── ACTORS ─────────────────────────────
+actor Dispatcher
+actor Driver
+
+' ── SYSTEM BOUNDARY ────────────────────
+rectangle "DeliverAid System" {
+
+' ── DESIGN MODE ──────────────────────
+  usecase "Manage Clients (CRUD)" as UC01
+  usecase "Manage Locations (CRUD)" as UC02
+  usecase "Manage Drivers (CRUD)" as UC03
+  usecase "Manage Jobs (CRUD)" as UC04
+  usecase "Add Job" as UC05
+  usecase "Edit Job" as UC06
+  usecase "Delete Job" as UC07
+  usecase "Configure Settings" as UC08
+  usecase "Set Language" as UC09
+  usecase "Set Look and Theme" as UC10
+
+' ── DISPATCH MODE ────────────────────
+  usecase "Start Shift" as UC11
+  usecase "Assign Driver" as UC12
+  usecase "Auto-order Stops" as UC13
+  usecase "Suggest Nearest Driver" as UC14
+  usecase "Flag At-risk Jobs" as UC15
+  usecase "Advance Job Status" as UC16
+  usecase "Monitor Active Jobs" as UC17
+  usecase "Receive Temperature Alert" as UC18
+  usecase "End Shift" as UC19
+  usecase "Generate Run Report" as UC20
+  usecase "View Driver Ranking" as UC21
+
+' ── DRIVER APP ───────────────────────
+  usecase "Log In" as UC22
+  usecase "View Assigned Job" as UC23
+  usecase "Report Picked Up" as UC24
+  usecase "Report Delivered" as UC25
+  usecase "Report Problem" as UC26
+
+' ── SHARED ───────────────────────────
+  usecase "Write Custody Event" as UC27
+
+' ── RELATIONSHIPS: ACTORS ────────────
+  Dispatcher --> UC01
+  Dispatcher --> UC02
+  Dispatcher --> UC03
+  Dispatcher --> UC04
+  Dispatcher --> UC08
+  Dispatcher --> UC11
+  Dispatcher --> UC12
+  Dispatcher --> UC16
+  Dispatcher --> UC17
+  Dispatcher --> UC19
+  Dispatcher --> UC21
+
+  Driver --> UC22
+  Driver --> UC23
+  Driver --> UC24
+  Driver --> UC25
+  Driver --> UC26
+
+' ── INCLUDE ──
+  UC04 ..> UC05 : <<include>>
+  UC04 ..> UC06 : <<include>>
+  UC04 ..> UC07 : <<include>>
+  UC08 ..> UC09 : <<include>>
+  UC08 ..> UC10 : <<include>>
+  UC19 ..> UC20 : <<include>>
+  UC16 ..> UC27 : <<include>>
+  UC24 ..> UC27 : <<include>>
+  UC25 ..> UC27 : <<include>>
+  UC26 ..> UC27 : <<include>>
+
+  ' ── EXTEND ──
+  UC12 <.. UC13 : <<extend>>
+  UC12 <.. UC14 : <<extend>>
+  UC12 <.. UC15 : <<extend>>
+  UC17 <.. UC18 : <<extend>>
+
+  ' ── NOTES ────────────────────────────
+  note right of UC23 : Requires login (UC22)
+}
+
+@enduml
