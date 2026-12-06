@@ -1,0 +1,56 @@
+' File: wf_dispatch.puml
+' Author: James Lee
+' Project: DeliverAid – Dispatch screen wireframe
+@startsalt
+title DeliverAid – Dispatch Mode (main screen)
+{+
+  ' ── MENU BAR ─────────────────────────
+  { File | Mode | Theme | Help }
+  ==
+  ' ── SESSION BAR (TOP) ────────────────
+  {+
+    Shift: | 08:00 – now 10:42 | Jobs done: | 7 | On-time: | 86% | Dispatcher: | J. Lee
+  }
+  ==
+  ' ── LEFT | CENTRE | RIGHT ────────────
+  {
+    {+
+      <b>Job queue
+      {#
+        Job | Client | Pickup by | Time left | Status
+        J-104 | Clinic A | 11:00 | 18 min | Assigned
+        J-105 | Pharmacy B | 11:15 | 33 min | Requested
+        J-106 | Dental Lab C | 11:30 | 48 min | Requested
+      }
+    } | {+
+      <b>Job J-104
+      {
+        Client: | Clinic A
+        Pickup: | 123 Main St
+        Drop-off: | Lab, 45 King Rd
+        Temp range: | 2 – 8 °C
+        Last reading: | 5.1 °C
+        Driver: | ^Driver 4^
+      }
+      --
+      <b>Custody timeline
+      {SI
+        10:05 Requested (dispatcher)
+        10:12 Assigned to Driver 4
+        10:31 Picked up (Driver 4)
+      }
+    } | {+
+
+      [Auto-order Stops]
+      [Suggest Driver  ]
+      [Flag At-risk    ]
+    }
+  }
+  ==
+  ' ── ACTIONS + ALERT LINE (BOTTOM) ────
+  { [Picked up] | [Delivered] | [Exception] | [End Shift] }
+  --
+  Alert: J-104 reading 5.1 °C within range
+}
+' Theme menu: Modena / Caspian look, Light / Dark CSS, Language (EN / FR)
+@endsalt
