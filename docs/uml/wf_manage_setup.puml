@@ -1,0 +1,26 @@
+@startsalt
+' DeliverAid - Setup Manager, Drivers tab
+' Author: James Lee
+' Theme menu: Modena / Caspian look, Light / Dark CSS
+{+
+  { File | Mode | Theme | Help }
+  {/ Clients | Locations | <b>Drivers | Jobs }
+  {
+    {#
+      <b>ID | <b>Name | <b>Vehicle | <b>Active
+      1 | Driver 1 | Car | Yes
+      2 | Driver 2 | Van | Yes
+      3 | Driver 3 | Car | No
+    } | {
+      Completeness: ▓▓▓▓▓▓░░░░ 56%
+      {
+        Name: | "Driver 4        "
+        PIN: | "****"
+        Vehicle: | ^Car^
+        Active: | [X]
+      }
+      { [Save] | [Delete] | [Clear] }
+    }
+  }
+}
+@endsalt
