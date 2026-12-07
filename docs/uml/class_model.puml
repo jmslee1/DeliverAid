@@ -1,0 +1,311 @@
+@startuml
+' DeliverAid - class model
+' Author: James Lee
+hide empty members
+set separator none
+skinparam classAttributeIconSize 0
+skinparam nodesep 70
+skinparam ranksep 70
+
+class Exception <<java.lang>>
+class Application <<javafx>>
+
+package deliveraid.model {
+  class Client {
+    - id : int
+    - name : String
+    - type : String
+    - phone : String
+    + Client()
+    + getId() : int
+    + setId(id : int)
+    + getName() : String
+    + setName(name : String)
+    + getType() : String
+    + setType(type : String)
+    + getPhone() : String
+    + setPhone(phone : String)
+    + toString() : String
+  }
+
+  class Location {
+    - id : int
+    - clientId : int
+    - label : String
+    - address : String
+    - postalCode : String
+    - lat : double
+    - lon : double
+    + Location()
+    + getId() : int
+    + setId(id : int)
+    + getClientId() : int
+    + setClientId(clientId : int)
+    + getLabel() : String
+    + setLabel(label : String)
+    + getAddress() : String
+    + setAddress(address : String)
+    + getPostalCode() : String
+    + setPostalCode(postalCode : String)
+    + getLat() : double
+    + setLat(lat : double)
+    + getLon() : double
+    + setLon(lon : double)
+    + toString() : String
+  }
+
+  class Driver {
+    - id : int
+    - name : String
+    - pin : String
+    - vehicle : String
+    - active : boolean
+    + Driver()
+    + getId() : int
+    + setId(id : int)
+    + getName() : String
+    + setName(name : String)
+    + getPin() : String
+    + setPin(pin : String)
+    + getVehicle() : String
+    + setVehicle(vehicle : String)
+    + isActive() : boolean
+    + setActive(active : boolean)
+    + toString() : String
+  }
+
+  class Job {
+    - id : int
+    - clientId : int
+    - pickupLocationId : int
+    - dropoffLocationId : int
+    - pickupBy : LocalDateTime
+    - dropoffBy : LocalDateTime
+    - tempMin : double
+    - tempMax : double
+    - tdgExpiry : LocalDate
+    - status : JobStatus
+    - driverId : Integer
+    + Job()
+    + getId() : int
+    + setId(id : int)
+    + getClientId() : int
+    + setClientId(clientId : int)
+    + getPickupLocationId() : int
+    + setPickupLocationId(id : int)
+    + getDropoffLocationId() : int
+    + setDropoffLocationId(id : int)
+    + getPickupBy() : LocalDateTime
+    + setPickupBy(pickupBy : LocalDateTime)
+    + getDropoffBy() : LocalDateTime
+    + setDropoffBy(dropoffBy : LocalDateTime)
+    + getTempMin() : double
+    + setTempMin(tempMin : double)
+    + getTempMax() : double
+    + setTempMax(tempMax : double)
+    + getTdgExpiry() : LocalDate
+    + setTdgExpiry(tdgExpiry : LocalDate)
+    + getStatus() : JobStatus
+    + setStatus(status : JobStatus)
+    + getDriverId() : Integer
+    + setDriverId(driverId : Integer)
+    + toString() : String
+  }
+
+  class CustodyEvent {
+    - id : int
+    - jobId : int
+    - type : String
+    - time : LocalDateTime
+    - actor : String
+    - note : String
+    + CustodyEvent()
+    + getId() : int
+    + setId(id : int)
+    + getJobId() : int
+    + setJobId(jobId : int)
+    + getType() : String
+    + setType(type : String)
+    + getTime() : LocalDateTime
+    + setTime(time : LocalDateTime)
+    + getActor() : String
+    + setActor(actor : String)
+    + getNote() : String
+    + setNote(note : String)
+    + toString() : String
+  }
+
+  class TempReading {
+    - id : int
+    - jobId : int
+    - driverId : int
+    - celsius : double
+    - time : LocalDateTime
+    + TempReading()
+    + getId() : int
+    + setId(id : int)
+    + getJobId() : int
+    + setJobId(jobId : int)
+    + getDriverId() : int
+    + setDriverId(driverId : int)
+    + getCelsius() : double
+    + setCelsius(celsius : double)
+    + getTime() : LocalDateTime
+    + setTime(time : LocalDateTime)
+    + toString() : String
+  }
+
+  enum JobStatus {
+    REQUESTED
+    ASSIGNED
+    PICKED_UP
+    DELIVERED
+    EXCEPTION
+    + canMoveTo(next : JobStatus) : boolean
+  }
+
+  class DeliverAidException {
+    - code : int
+    + DeliverAidException(message : String, code : int)
+    + getCode() : int
+  }
+}
+
+package deliveraid.dao {
+  class DBConnection <<Singleton>> {
+    - {static} instance : DBConnection
+    - DBConnection()
+    + {static} getInstance() : DBConnection
+    + getConnection() : Connection
+  }
+
+  interface JobDAO {
+    + findAll() : List<Job>
+    + insert(job : Job) : int
+    + update(job : Job)
+    + delete(id : int)
+    + advance(jobId : int, next : JobStatus, driverId : Integer, actor : String)
+  }
+
+  interface DriverDAO {
+    + findAll() : List<Driver>
+    + findById(id : int) : Driver
+    + insert(driver : Driver) : int
+    + update(driver : Driver)
+    + delete(id : int)
+  }
+
+  interface ClientDAO
+  interface LocationDAO
+  interface CustodyEventDAO
+  interface TempReadingDAO
+
+  class JobDAOImpl
+  class DriverDAOImpl
+  class ClientDAOImpl
+  class LocationDAOImpl
+  class CustodyEventDAOImpl
+  class TempReadingDAOImpl
+}
+
+package deliveraid.app {
+  class Launcher {
+    + {static} main(args : String[])
+  }
+
+  class DeliverAidApp {
+    + start(stage : Stage)
+  }
+
+  class DeliverAidModel {
+    - jobDao : JobDAO
+    - driverDao : DriverDAO
+    - jobs : ObservableList<Job>
+    - drivers : ObservableList<Driver>
+    + DeliverAidModel()
+    + getJobs() : ObservableList<Job>
+    + getDrivers() : ObservableList<Driver>
+    + reload()
+    + advance(jobId : int, next : JobStatus)
+  }
+
+  class DeliverAidView {
+    - root : BorderPane
+    - jobTable : TableView<Job>
+    - driverCombo : ComboBox<Driver>
+    - saveButton : Button
+    - assignButton : Button
+    - pickedUpButton : Button
+    - deliveredButton : Button
+    + getRoot() : BorderPane
+    + getJobTable() : TableView<Job>
+    + getDriverCombo() : ComboBox<Driver>
+    + getSaveButton() : Button
+    + getAssignButton() : Button
+    + getPickedUpButton() : Button
+    + getDeliveredButton() : Button
+  }
+
+  class DeliverAidController {
+    - model : DeliverAidModel
+    - view : DeliverAidView
+    + DeliverAidController(model : DeliverAidModel, view : DeliverAidView)
+    + start(stage : Stage)
+    + saveJob()
+    + deleteJob()
+    + assignDriver()
+    + advanceJob()
+    + endShift()
+    + switchLanguage()
+    + switchTheme()
+  }
+}
+
+' ---- Inheritance ----
+DeliverAidException -up-|> Exception
+DeliverAidApp -up-|> Application
+
+' ---- Model relationships ----
+Client "1" -down-> "0..*" Job
+Client "1" -down-> "0..*" Location
+Job -right-> "1 pickup" Location
+Job -right-> "1 dropoff" Location
+Job "0..*" -left-> "0..1" Driver
+Job "1" *-down- "0..*" CustodyEvent
+Job "1" *-down- "0..*" TempReading
+Job -down-> JobStatus
+
+' ---- DAO relationships ----
+' each Impl sits to the right of its interface
+JobDAOImpl .left.|> JobDAO
+DriverDAOImpl .left.|> DriverDAO
+ClientDAOImpl .left.|> ClientDAO
+LocationDAOImpl .left.|> LocationDAO
+CustodyEventDAOImpl .left.|> CustodyEventDAO
+TempReadingDAOImpl .left.|> TempReadingDAO
+
+' invisible links stack the pairs into a column
+JobDAO -[hidden]down- DriverDAO
+DriverDAO -[hidden]down- ClientDAO
+ClientDAO -[hidden]down- LocationDAO
+LocationDAO -[hidden]down- CustodyEventDAO
+CustodyEventDAO -[hidden]down- TempReadingDAO
+
+JobDAOImpl ..> DBConnection
+DriverDAOImpl ..> DBConnection
+ClientDAOImpl ..> DBConnection
+LocationDAOImpl ..> DBConnection
+CustodyEventDAOImpl ..> DBConnection
+TempReadingDAOImpl ..> DBConnection
+
+' ---- App (MVC) relationships ----
+Launcher ..> DeliverAidApp : launches
+DeliverAidApp ..> DeliverAidModel : creates
+DeliverAidApp ..> DeliverAidView : creates
+DeliverAidApp ..> DeliverAidController : creates
+DeliverAidController --> DeliverAidModel
+DeliverAidController --> DeliverAidView
+DeliverAidModel --> JobDAO
+DeliverAidModel --> DriverDAO
+
+@enduml
