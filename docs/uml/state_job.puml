@@ -1,0 +1,21 @@
+@startuml
+' DeliverAid - state diagram: job lifecycle
+' Author: James Lee
+hide empty description
+
+[*] --> REQUESTED : job created
+REQUESTED --> ASSIGNED : assign driver
+ASSIGNED --> PICKED_UP : driver picks up
+PICKED_UP --> DELIVERED : driver delivers
+DELIVERED --> [*]
+
+ASSIGNED --> EXCEPTION : problem reported
+PICKED_UP --> EXCEPTION : problem or\ntemperature excursion
+EXCEPTION --> ASSIGNED : dispatcher resolves\nand reassigns
+EXCEPTION --> [*] : job cancelled
+
+note right of EXCEPTION
+  A custody event is written
+  on every transition.
+end note
+@enduml
