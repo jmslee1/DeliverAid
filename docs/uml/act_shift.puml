@@ -1,0 +1,63 @@
+@startuml
+' DeliverAid - activity diagram: one dispatch shift
+' Author: James Lee
+
+|Dispatcher|
+start
+:Start shift;
+:Load open jobs;
+
+repeat
+  :Select job;
+  :Assign driver;
+  |Server|
+  :Send ASSIGN to driver;
+  :Write custody event (ASSIGNED);
+
+  |Driver|
+  :Travel to pickup;
+  :Report Picked up;
+  |Server|
+  :Record PICKED_UP;
+
+  ' ---- continuous telemetry while in transit ----
+  |Driver|
+  repeat
+    :Send temperature reading;
+    note right: Sent every 5 s over UDP\nwhile in transit
+    |Server|
+    if (Temperature in range?) then (yes)
+    else (no)
+      :Raise alert;
+      :Record EXCEPTION;
+      |Dispatcher|
+      :Review excursion with client;
+    endif
+    |Driver|
+  repeat while (Still in transit?) is (yes)
+  ->no;
+
+  ' ---- deliver or cancel ----
+  |Dispatcher|
+  if (Job can continue?) then (yes)
+    note right: Yes if no excursion,\nor client accepts it
+    |Driver|
+    :Deliver package;
+    :Report Delivered;
+    |Server|
+    :Record DELIVERED;
+  else (no)
+    |Dispatcher|
+    :Cancel job, notify client;
+    |Server|
+    :Write custody event (cancelled);
+    note right: Job stays in EXCEPTION
+  endif
+
+  |Dispatcher|
+repeat while (More jobs?) is (yes)
+->no;
+:End shift;
+:Write CSV report;
+stop
+@enduml
