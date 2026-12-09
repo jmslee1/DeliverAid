@@ -1,4 +1,4 @@
-# DeliverAid: Courier prototype
+# DeliverAid: Courier manager prototype
 
 ## Requirements
 
@@ -23,13 +23,19 @@ Replace the SDK path with your own.
 
 ## Eclipse setup
 
-Create a User Library named `JavaFX21` with all JARs from your JavaFX SDK `lib` folder, and add it to the project's Modulepath.
+1. Create a User Library named `JavaFX` with all JARs from your JavaFX SDK `lib` folder, and add it to the project's **Modulepath**.
+2. Add `lib/sqlite-jdbc-3.54.1.0.jar` to the project's **Classpath**.
+3. Set the project's JRE System Library and compiler compliance to JDK 26.
 
 ## Project structure
 
 - `src/deliveraid/app`: JavaFX dispatcher console
+- `src/deliveraid/model`: entities and `JobStatus`
+- `src/deliveraid/dao`: database access
 - `src/deliveraid/server`: dispatch server
 - `src/deliveraid/client`: Swing driver client
 - `src/deliveraid/demo`: setup checks and pattern demos
+- `resources`: properties, CSS, images
+- `lib`: third-party JARs
 - `docs/uml`: PlantUML diagrams
 - `scripts`: build scripts
