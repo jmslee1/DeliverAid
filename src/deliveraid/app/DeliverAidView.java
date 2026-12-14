@@ -8,6 +8,7 @@ package deliveraid.app;
 
 import deliveraid.model.Client;
 import deliveraid.model.Driver;
+import deliveraid.model.Job;
 import deliveraid.model.Location;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
@@ -16,12 +17,14 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
@@ -185,6 +188,53 @@ public class DeliverAidView {
 	/** Clears the driver form. */
 	private Button driverClearButton;
 
+	// --- Jobs tab --- //
+
+	/** Table listing all jobs. */
+	private TableView<Job> jobTable;
+
+	/** Shows how much of the job form is filled in (0.0 to 1.0). */
+	private ProgressBar jobProgress;
+
+	/** Client the job is for. */
+	private ComboBox<Client> jobClientBox;
+
+	/** Pickup location. */
+	private ComboBox<Location> jobPickupBox;
+
+	/** Drop-off location. */
+	private ComboBox<Location> jobDropoffBox;
+
+	/** Pickup deadline date. */
+	private DatePicker jobPickupDate;
+
+	/** Pickup deadline time (HH:mm). */
+	private TextField jobPickupTime;
+
+	/** Drop-off deadline date. */
+	private DatePicker jobDropoffDate;
+
+	/** Drop-off deadline time (HH:mm). */
+	private TextField jobDropoffTime;
+
+	/** Lowest allowed temperature in degrees Celsius. */
+	private Spinner<Integer> jobTempMinSpinner;
+
+	/** Highest allowed temperature in degrees Celsius. */
+	private Spinner<Integer> jobTempMaxSpinner;
+
+	/** Expiry date of the dangerous-goods (TDG) paperwork. */
+	private DatePicker jobTdgExpiry;
+
+	/** Saves the job in the form. */
+	private Button jobSaveButton;
+
+	/** Deletes the selected job. */
+	private Button jobDeleteButton;
+
+	/** Clears the job form. */
+	private Button jobClearButton;
+
 	/**
 	 * Creates the view and builds every screen.
 	 */
@@ -245,12 +295,12 @@ public class DeliverAidView {
 		welcomePane = new VBox(20, title, subtitle, welcomeSetupButton, welcomeDispatchButton);
 		welcomePane.setAlignment(Pos.CENTER);
 
-		// Setup screen (Jobs is filled in by Part 4)
+		// Setup screen
 		setupPane = new TabPane(
 				new Tab("Clients", buildClientsTab()),
 				new Tab("Locations", buildLocationsTab()),
 				new Tab("Drivers", buildDriversTab()),
-				new Tab("Jobs"));
+				new Tab("Jobs", buildJobsTab()));
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
 		// Dispatch screen
@@ -362,6 +412,64 @@ public class DeliverAidView {
 
 		return tableAndForm(driverTable,
 				buildFormPanel(driverProgress, form, driverSaveButton, driverDeleteButton, driverClearButton));
+	}
+
+	/**
+	 * Builds the Jobs tab: job table on the left, job form on the right.
+	 *
+	 * @return the tab content
+	 */
+	@SuppressWarnings("unchecked")
+	private Node buildJobsTab() {
+		jobTable = new TableView<>();
+		jobTable.getColumns().addAll(column("ID", "id"), column("Pickup by", "pickupBy"),
+				column("Drop-off by", "dropoffBy"), column("Status", "status"));
+		setUpTable(jobTable, "No jobs yet");
+
+		jobProgress = new ProgressBar(0);
+
+		jobClientBox = new ComboBox<>();
+		jobClientBox.setMaxWidth(Double.MAX_VALUE);
+		jobClientBox.setPromptText("Choose a client");
+		jobPickupBox = new ComboBox<>();
+		jobPickupBox.setMaxWidth(Double.MAX_VALUE);
+		jobPickupBox.setPromptText("Choose a location");
+		jobDropoffBox = new ComboBox<>();
+		jobDropoffBox.setMaxWidth(Double.MAX_VALUE);
+		jobDropoffBox.setPromptText("Choose a location");
+
+		jobPickupDate = new DatePicker();
+		jobPickupTime = new TextField();
+		jobPickupTime.setPromptText("HH:mm");
+		jobPickupTime.setPrefColumnCount(5);
+		jobDropoffDate = new DatePicker();
+		jobDropoffTime = new TextField();
+		jobDropoffTime.setPromptText("HH:mm");
+		jobDropoffTime.setPrefColumnCount(5);
+
+		jobTempMinSpinner = new Spinner<>(-30, 30, 2);
+		jobTempMinSpinner.setEditable(true);
+		jobTempMaxSpinner = new Spinner<>(-30, 30, 8);
+		jobTempMaxSpinner.setEditable(true);
+
+		jobTdgExpiry = new DatePicker();
+
+		GridPane form = newFormGrid();
+		addRow(form, 0, "Client:", jobClientBox);
+		addRow(form, 1, "Pickup location:", jobPickupBox);
+		addRow(form, 2, "Drop-off location:", jobDropoffBox);
+		addRow(form, 3, "Pickup by:", new HBox(8, jobPickupDate, jobPickupTime));
+		addRow(form, 4, "Drop-off by:", new HBox(8, jobDropoffDate, jobDropoffTime));
+		addRow(form, 5, "Temp min (C):", jobTempMinSpinner);
+		addRow(form, 6, "Temp max (C):", jobTempMaxSpinner);
+		addRow(form, 7, "TDG expiry:", jobTdgExpiry);
+
+		jobSaveButton = new Button("Save");
+		jobDeleteButton = new Button("Delete");
+		jobClearButton = new Button("Clear");
+
+		return tableAndForm(jobTable,
+				buildFormPanel(jobProgress, form, jobSaveButton, jobDeleteButton, jobClearButton));
 	}
 
 	// ===================== Layout helpers ===================== //
@@ -633,5 +741,67 @@ public class DeliverAidView {
 
 	public Button getDriverClearButton() {
 		return driverClearButton;
+	}
+
+	// Jobs tab
+
+	public TableView<Job> getJobTable() {
+		return jobTable;
+	}
+
+	public ProgressBar getJobProgress() {
+		return jobProgress;
+	}
+
+	public ComboBox<Client> getJobClientBox() {
+		return jobClientBox;
+	}
+
+	public ComboBox<Location> getJobPickupBox() {
+		return jobPickupBox;
+	}
+
+	public ComboBox<Location> getJobDropoffBox() {
+		return jobDropoffBox;
+	}
+
+	public DatePicker getJobPickupDate() {
+		return jobPickupDate;
+	}
+
+	public TextField getJobPickupTime() {
+		return jobPickupTime;
+	}
+
+	public DatePicker getJobDropoffDate() {
+		return jobDropoffDate;
+	}
+
+	public TextField getJobDropoffTime() {
+		return jobDropoffTime;
+	}
+
+	public Spinner<Integer> getJobTempMinSpinner() {
+		return jobTempMinSpinner;
+	}
+
+	public Spinner<Integer> getJobTempMaxSpinner() {
+		return jobTempMaxSpinner;
+	}
+
+	public DatePicker getJobTdgExpiry() {
+		return jobTdgExpiry;
+	}
+
+	public Button getJobSaveButton() {
+		return jobSaveButton;
+	}
+
+	public Button getJobDeleteButton() {
+		return jobDeleteButton;
+	}
+
+	public Button getJobClearButton() {
+		return jobClearButton;
 	}
 }
