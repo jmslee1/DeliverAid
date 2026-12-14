@@ -6,6 +6,7 @@
 
 package deliveraid.app;
 
+import deliveraid.model.Client;
 import deliveraid.model.Driver;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
@@ -13,6 +14,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
@@ -37,7 +39,7 @@ import javafx.scene.layout.VBox;
 
 /**
  * Builds the DeliverAid console screens. Exposes controls through getters only.
- * 
+ *
  * @author James Lee
  */
 public class DeliverAidView {
@@ -59,7 +61,7 @@ public class DeliverAidView {
 	/** Mode > Dispatch: shows the Dispatch screen. */
 	private MenuItem dispatchItem;
 
-	/** Help > About: shows the About section. */
+	/** Help > About: shows the About dialog. */
 	private MenuItem aboutItem;
 
 	// --- Toolbar --- //
@@ -92,8 +94,34 @@ public class DeliverAidView {
 	/** Setup screen: Clients, Locations, Drivers and Jobs tabs. */
 	private TabPane setupPane;
 
-	/** Dispatch screen: job queue, details, actions. */
+	/** Dispatch screen: job queue, details and actions. */
 	private BorderPane dispatchPane;
+
+	// --- Clients tab --- //
+
+	/** Table listing all clients. */
+	private TableView<Client> clientTable;
+
+	/** Shows how much of the client form is filled in (0.0 to 1.0). */
+	private ProgressBar clientProgress;
+
+	/** Client name input. */
+	private TextField clientNameField;
+
+	/** Client type choice: Clinic, Lab or Pharmacy. */
+	private ComboBox<String> clientTypeBox;
+
+	/** Client phone number input. */
+	private TextField clientPhoneField;
+
+	/** Saves the client in the form. */
+	private Button clientSaveButton;
+
+	/** Deletes the selected client. */
+	private Button clientDeleteButton;
+
+	/** Clears the client form. */
+	private Button clientClearButton;
 
 	// --- Drivers tab --- //
 
@@ -118,7 +146,7 @@ public class DeliverAidView {
 	/** Deletes the selected driver. */
 	private Button driverDeleteButton;
 
-	/** Clears the form. */
+	/** Clears the driver form. */
 	private Button driverClearButton;
 
 	/**
@@ -181,14 +209,50 @@ public class DeliverAidView {
 		welcomePane = new VBox(20, title, subtitle, welcomeSetupButton, welcomeDispatchButton);
 		welcomePane.setAlignment(Pos.CENTER);
 
-		// Setup screen
-		Tab driversTab = new Tab("Drivers", buildDriversTab());
-		setupPane = new TabPane(new Tab("Clients"), new Tab("Locations"), driversTab, new Tab("Jobs"));
+		// Setup screen (Locations and Jobs are filled in by Parts 3 and 4)
+		setupPane = new TabPane(
+				new Tab("Clients", buildClientsTab()),
+				new Tab("Locations"),
+				new Tab("Drivers", buildDriversTab()),
+				new Tab("Jobs"));
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-		setupPane.getSelectionModel().select(driversTab);
 
 		// Dispatch screen
 		dispatchPane = new BorderPane(new Label("Dispatch mode"));
+	}
+
+	// ======================= Setup tabs ======================= //
+
+	/**
+	 * Builds the Clients tab: client table on the left, client form on the right.
+	 *
+	 * @return the tab content
+	 */
+	@SuppressWarnings("unchecked")
+	private Node buildClientsTab() {
+		clientTable = new TableView<>();
+		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"),
+				column("Phone", "phone"));
+		setUpTable(clientTable, "No clients yet");
+
+		clientProgress = new ProgressBar(0);
+		clientNameField = new TextField();
+		clientTypeBox = new ComboBox<>();
+		clientTypeBox.getItems().addAll("Clinic", "Lab", "Pharmacy");
+		clientTypeBox.setMaxWidth(Double.MAX_VALUE);
+		clientPhoneField = new TextField();
+
+		GridPane form = newFormGrid();
+		addRow(form, 0, "Name:", clientNameField);
+		addRow(form, 1, "Type:", clientTypeBox);
+		addRow(form, 2, "Phone:", clientPhoneField);
+
+		clientSaveButton = new Button("Save");
+		clientDeleteButton = new Button("Delete");
+		clientClearButton = new Button("Clear");
+
+		return tableAndForm(clientTable,
+				buildFormPanel(clientProgress, form, clientSaveButton, clientDeleteButton, clientClearButton));
 	}
 
 	/**
@@ -315,6 +379,8 @@ public class DeliverAidView {
 		return split;
 	}
 
+	// ======================= Show screens ======================= //
+
 	/** Shows the Welcome screen. */
 	public void showWelcome() {
 		root.setCenter(welcomePane);
@@ -333,9 +399,11 @@ public class DeliverAidView {
 		statusLabel.setText("Dispatch mode");
 	}
 
+	// ========================= Getters ========================= //
+
 	/**
 	 * Returns the root node to place in the scene.
-	 * 
+	 *
 	 * @return the root BorderPane
 	 */
 	public BorderPane getRoot() {
@@ -374,6 +442,42 @@ public class DeliverAidView {
 		return welcomeDispatchButton;
 	}
 
+	// Clients tab
+
+	public TableView<Client> getClientTable() {
+		return clientTable;
+	}
+
+	public ProgressBar getClientProgress() {
+		return clientProgress;
+	}
+
+	public TextField getClientNameField() {
+		return clientNameField;
+	}
+
+	public ComboBox<String> getClientTypeBox() {
+		return clientTypeBox;
+	}
+
+	public TextField getClientPhoneField() {
+		return clientPhoneField;
+	}
+
+	public Button getClientSaveButton() {
+		return clientSaveButton;
+	}
+
+	public Button getClientDeleteButton() {
+		return clientDeleteButton;
+	}
+
+	public Button getClientClearButton() {
+		return clientClearButton;
+	}
+
+	// Drivers tab
+
 	public TableView<Driver> getDriverTable() {
 		return driverTable;
 	}
@@ -405,5 +509,4 @@ public class DeliverAidView {
 	public Button getDriverClearButton() {
 		return driverClearButton;
 	}
-
 }
