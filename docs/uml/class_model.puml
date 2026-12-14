@@ -58,7 +58,6 @@ package deliveraid.model {
     - id : int
     - name : String
     - pin : String
-    - vehicle : String
     - active : boolean
     + Driver()
     + getId() : int
@@ -67,8 +66,6 @@ package deliveraid.model {
     + setName(name : String)
     + getPin() : String
     + setPin(pin : String)
-    + getVehicle() : String
-    + setVehicle(vehicle : String)
     + isActive() : boolean
     + setActive(active : boolean)
     + toString() : String
