@@ -7,6 +7,7 @@
 package deliveraid.app;
 
 import deliveraid.model.Client;
+import deliveraid.model.CustodyEvent;
 import deliveraid.model.Driver;
 import deliveraid.model.Job;
 import deliveraid.model.Location;
@@ -21,6 +22,7 @@ import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.Menu;
 import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
@@ -42,6 +44,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
@@ -238,6 +241,59 @@ public class DeliverAidView {
 	/** Clears the job form. */
 	private Button jobClearButton;
 
+	// --- Dispatch screen --- //
+
+	/** Job queue: jobs waiting for or in delivery. */
+	private TableView<Job> dispatchJobTable;
+
+	/** Selected job's client. */
+	private Label detailClientLabel;
+
+	/** Selected job's pickup location. */
+	private Label detailPickupLabel;
+
+	/** Selected job's drop-off location. */
+	private Label detailDropoffLabel;
+
+	/** Selected job's allowed temperature range. */
+	private Label detailTempRangeLabel;
+
+	/** Most recent temperature reading for the selected job. */
+	private Label detailLastReadingLabel;
+
+	/** Driver assigned to the selected job. */
+	private Label detailDriverLabel;
+
+	/** Active drivers that can be assigned. */
+	private ComboBox<Driver> assignDriverBox;
+
+	/** Assigns the chosen driver to the selected job. */
+	private Button assignButton;
+
+	/** Selected job's chain-of-custody events, oldest first. */
+	private ListView<CustodyEvent> custodyList;
+
+	/** Helper: orders the selected driver's stops into a route. */
+	private Button autoOrderButton;
+
+	/** Helper: suggests the nearest available driver. */
+	private Button suggestDriverButton;
+
+	/** Helper: highlights jobs at risk of missing their deadline. */
+	private Button flagAtRiskButton;
+
+	/** Marks the selected job as picked up. */
+	private Button pickedUpButton;
+
+	/** Marks the selected job as delivered. */
+	private Button deliveredButton;
+
+	/** Reports a problem with the selected job. */
+	private Button exceptionButton;
+
+	/** Shows the latest alert, such as a temperature excursion. */
+	private Label alertLabel;
+
 	/**
 	 * Creates the view and builds every screen.
 	 */
@@ -307,7 +363,7 @@ public class DeliverAidView {
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
 		// Dispatch screen
-		dispatchPane = new BorderPane(new Label("Dispatch mode"));
+		dispatchPane = buildDispatchPane();
 	}
 
 	// ======================= Setup tabs ======================= //
@@ -485,6 +541,107 @@ public class DeliverAidView {
 				buildFormPanel(jobProgress, form, jobSaveButton, jobDeleteButton, jobClearButton));
 	}
 
+	// ===================== Dispatch screen ===================== //
+
+	/**
+	 * Builds the Dispatch screen: job queue (left), job details, driver assignment
+	 * and custody trail (centre), helper buttons (right), status buttons and alert
+	 * (bottom).
+	 *
+	 * @return the Dispatch screen
+	 */
+	@SuppressWarnings("unchecked")
+	private BorderPane buildDispatchPane() {
+		// ---- Left: job queue ----
+		dispatchJobTable = new TableView<>();
+		dispatchJobTable.getColumns().addAll(column("Job", "id"), column("Status", "status"),
+				column("Pickup by", "pickupBy"));
+		setUpTable(dispatchJobTable, "No open jobs");
+		VBox.setVgrow(dispatchJobTable, Priority.ALWAYS);
+
+		VBox left = new VBox(8, heading("Job queue"), dispatchJobTable);
+		left.setPadding(new Insets(10));
+		left.setPrefWidth(420);
+
+		// ---- Centre: details, assignment, custody trail ----
+		detailClientLabel = new Label("-");
+		detailPickupLabel = new Label("-");
+		detailDropoffLabel = new Label("-");
+		detailTempRangeLabel = new Label("-");
+		detailLastReadingLabel = new Label("-");
+		detailDriverLabel = new Label("-");
+
+		GridPane details = newFormGrid();
+		addRow(details, 0, "Client:", detailClientLabel);
+		addRow(details, 1, "Pickup:", detailPickupLabel);
+		addRow(details, 2, "Drop-off:", detailDropoffLabel);
+		addRow(details, 3, "Temp range:", detailTempRangeLabel);
+		addRow(details, 4, "Last reading:", detailLastReadingLabel);
+		addRow(details, 5, "Driver:", detailDriverLabel);
+
+		assignDriverBox = new ComboBox<>();
+		assignDriverBox.setPromptText("Choose a driver");
+		assignDriverBox.setMaxWidth(Double.MAX_VALUE);
+		HBox.setHgrow(assignDriverBox, Priority.ALWAYS);
+		assignButton = new Button("Assign");
+		HBox assignRow = new HBox(8, assignDriverBox, assignButton);
+
+		custodyList = new ListView<>();
+		custodyList.setPlaceholder(new Label("Select a job to see its custody trail"));
+		VBox.setVgrow(custodyList, Priority.ALWAYS);
+
+		VBox centre = new VBox(10, heading("Job details"), details, heading("Assign driver"), assignRow,
+				heading("Custody trail"), custodyList);
+		centre.setPadding(new Insets(10));
+
+		// ---- Right: helper buttons ----
+		autoOrderButton = new Button("Auto-order stops");
+		suggestDriverButton = new Button("Suggest driver");
+		flagAtRiskButton = new Button("Flag at-risk");
+		autoOrderButton.setMaxWidth(Double.MAX_VALUE);
+		suggestDriverButton.setMaxWidth(Double.MAX_VALUE);
+		flagAtRiskButton.setMaxWidth(Double.MAX_VALUE);
+
+		VBox right = new VBox(8, heading("Helpers"), autoOrderButton, suggestDriverButton, flagAtRiskButton);
+		right.setPadding(new Insets(10));
+		right.setPrefWidth(180);
+
+		// ---- Bottom: status buttons and alert ----
+		pickedUpButton = new Button("Picked up");
+		deliveredButton = new Button("Delivered");
+		exceptionButton = new Button("Report exception");
+
+		alertLabel = new Label("");
+		alertLabel.setStyle("-fx-text-fill: red; -fx-font-weight: bold;");
+
+		Region spacer = new Region();
+		HBox.setHgrow(spacer, Priority.ALWAYS);
+
+		HBox bottom = new HBox(10, pickedUpButton, deliveredButton, exceptionButton, spacer, alertLabel);
+		bottom.setPadding(new Insets(10));
+		bottom.setAlignment(Pos.CENTER_LEFT);
+
+		// ---- Assemble ----
+		BorderPane pane = new BorderPane();
+		pane.setLeft(left);
+		pane.setCenter(centre);
+		pane.setRight(right);
+		pane.setBottom(bottom);
+		return pane;
+	}
+
+	/**
+	 * Creates a bold section heading.
+	 *
+	 * @param text heading text
+	 * @return the heading label
+	 */
+	private Label heading(String text) {
+		Label label = new Label(text);
+		label.setStyle("-fx-font-weight: bold;");
+		return label;
+	}
+
 	// ===================== Layout helpers ===================== //
 
 	/**
@@ -503,7 +660,7 @@ public class DeliverAidView {
 	}
 
 	/**
-	 * Applies the settings shared by every Setup table.
+	 * Applies the settings shared by every table.
 	 *
 	 * @param table       the table to set up
 	 * @param placeholder text shown while the table is empty
@@ -860,5 +1017,75 @@ public class DeliverAidView {
 
 	public Button getJobClearButton() {
 		return jobClearButton;
+	}
+
+	// Dispatch screen
+
+	public TableView<Job> getDispatchJobTable() {
+		return dispatchJobTable;
+	}
+
+	public Label getDetailClientLabel() {
+		return detailClientLabel;
+	}
+
+	public Label getDetailPickupLabel() {
+		return detailPickupLabel;
+	}
+
+	public Label getDetailDropoffLabel() {
+		return detailDropoffLabel;
+	}
+
+	public Label getDetailTempRangeLabel() {
+		return detailTempRangeLabel;
+	}
+
+	public Label getDetailLastReadingLabel() {
+		return detailLastReadingLabel;
+	}
+
+	public Label getDetailDriverLabel() {
+		return detailDriverLabel;
+	}
+
+	public ComboBox<Driver> getAssignDriverBox() {
+		return assignDriverBox;
+	}
+
+	public Button getAssignButton() {
+		return assignButton;
+	}
+
+	public ListView<CustodyEvent> getCustodyList() {
+		return custodyList;
+	}
+
+	public Button getAutoOrderButton() {
+		return autoOrderButton;
+	}
+
+	public Button getSuggestDriverButton() {
+		return suggestDriverButton;
+	}
+
+	public Button getFlagAtRiskButton() {
+		return flagAtRiskButton;
+	}
+
+	public Button getPickedUpButton() {
+		return pickedUpButton;
+	}
+
+	public Button getDeliveredButton() {
+		return deliveredButton;
+	}
+
+	public Button getExceptionButton() {
+		return exceptionButton;
+	}
+
+	public Label getAlertLabel() {
+		return alertLabel;
 	}
 }
