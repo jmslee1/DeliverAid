@@ -8,6 +8,7 @@ package deliveraid.app;
 
 import deliveraid.model.Client;
 import deliveraid.model.Driver;
+import deliveraid.model.Location;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -123,6 +124,41 @@ public class DeliverAidView {
 	/** Clears the client form. */
 	private Button clientClearButton;
 
+	// --- Locations tab --- //
+
+	/** Table listing all locations. */
+	private TableView<Location> locationTable;
+
+	/** Shows how much of the location form is filled in (0.0 to 1.0). */
+	private ProgressBar locationProgress;
+
+	/** Client that owns the location. */
+	private ComboBox<Client> locationClientBox;
+
+	/** Short name for the location, e.g. "Main lab". */
+	private TextField locationLabelField;
+
+	/** Street address input. */
+	private TextField locationAddressField;
+
+	/** Postal code input. */
+	private TextField locationPostalField;
+
+	/** Latitude input, used for route planning. */
+	private TextField locationLatField;
+
+	/** Longitude input, used for route planning. */
+	private TextField locationLonField;
+
+	/** Saves the location in the form. */
+	private Button locationSaveButton;
+
+	/** Deletes the selected location. */
+	private Button locationDeleteButton;
+
+	/** Clears the location form. */
+	private Button locationClearButton;
+
 	// --- Drivers tab --- //
 
 	/** Table listing all drivers. */
@@ -209,10 +245,10 @@ public class DeliverAidView {
 		welcomePane = new VBox(20, title, subtitle, welcomeSetupButton, welcomeDispatchButton);
 		welcomePane.setAlignment(Pos.CENTER);
 
-		// Setup screen (Locations and Jobs are filled in by Parts 3 and 4)
+		// Setup screen (Jobs is filled in by Part 4)
 		setupPane = new TabPane(
 				new Tab("Clients", buildClientsTab()),
-				new Tab("Locations"),
+				new Tab("Locations", buildLocationsTab()),
 				new Tab("Drivers", buildDriversTab()),
 				new Tab("Jobs"));
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
@@ -253,6 +289,49 @@ public class DeliverAidView {
 
 		return tableAndForm(clientTable,
 				buildFormPanel(clientProgress, form, clientSaveButton, clientDeleteButton, clientClearButton));
+	}
+
+	/**
+	 * Builds the Locations tab: location table on the left, location form on the
+	 * right.
+	 *
+	 * @return the tab content
+	 */
+	@SuppressWarnings("unchecked")
+	private Node buildLocationsTab() {
+		locationTable = new TableView<>();
+		locationTable.getColumns().addAll(column("Label", "label"), column("Address", "address"),
+				column("Postal code", "postalCode"));
+		setUpTable(locationTable, "No locations yet");
+
+		locationProgress = new ProgressBar(0);
+		locationClientBox = new ComboBox<>();
+		locationClientBox.setMaxWidth(Double.MAX_VALUE);
+		locationClientBox.setPromptText("Choose a client");
+		locationLabelField = new TextField();
+		locationLabelField.setPromptText("e.g. Main lab");
+		locationAddressField = new TextField();
+		locationPostalField = new TextField();
+		locationPostalField.setPromptText("e.g. K1A 0B1");
+		locationLatField = new TextField();
+		locationLatField.setPromptText("e.g. 45.4215");
+		locationLonField = new TextField();
+		locationLonField.setPromptText("e.g. -75.6972");
+
+		GridPane form = newFormGrid();
+		addRow(form, 0, "Client:", locationClientBox);
+		addRow(form, 1, "Label:", locationLabelField);
+		addRow(form, 2, "Address:", locationAddressField);
+		addRow(form, 3, "Postal code:", locationPostalField);
+		addRow(form, 4, "Latitude:", locationLatField);
+		addRow(form, 5, "Longitude:", locationLonField);
+
+		locationSaveButton = new Button("Save");
+		locationDeleteButton = new Button("Delete");
+		locationClearButton = new Button("Clear");
+
+		return tableAndForm(locationTable, buildFormPanel(locationProgress, form, locationSaveButton,
+				locationDeleteButton, locationClearButton));
 	}
 
 	/**
@@ -474,6 +553,52 @@ public class DeliverAidView {
 
 	public Button getClientClearButton() {
 		return clientClearButton;
+	}
+
+	// Locations tab
+
+	public TableView<Location> getLocationTable() {
+		return locationTable;
+	}
+
+	public ProgressBar getLocationProgress() {
+		return locationProgress;
+	}
+
+	public ComboBox<Client> getLocationClientBox() {
+		return locationClientBox;
+	}
+
+	public TextField getLocationLabelField() {
+		return locationLabelField;
+	}
+
+	public TextField getLocationAddressField() {
+		return locationAddressField;
+	}
+
+	public TextField getLocationPostalField() {
+		return locationPostalField;
+	}
+
+	public TextField getLocationLatField() {
+		return locationLatField;
+	}
+
+	public TextField getLocationLonField() {
+		return locationLonField;
+	}
+
+	public Button getLocationSaveButton() {
+		return locationSaveButton;
+	}
+
+	public Button getLocationDeleteButton() {
+		return locationDeleteButton;
+	}
+
+	public Button getLocationClearButton() {
+		return locationClearButton;
 	}
 
 	// Drivers tab
