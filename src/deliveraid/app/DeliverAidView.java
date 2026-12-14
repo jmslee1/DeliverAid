@@ -16,6 +16,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ComboBoxBase;
@@ -28,6 +29,8 @@ import javafx.scene.control.MenuBar;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.RadioMenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
@@ -36,8 +39,10 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.ToolBar;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.layout.AnchorPane;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
@@ -62,7 +67,10 @@ public class DeliverAidView {
 	/** Menu bar at the top of the window. */
 	private MenuBar menuBar;
 
-	/** File > Exit: closes the application. */
+	/** File > New job: opens an empty job form. Shortcut Ctrl+N. */
+	private MenuItem newJobItem;
+
+	/** File > Exit: closes the application. Shortcut Ctrl+Q. */
 	private MenuItem exitItem;
 
 	/** Mode > Setup: shows the Setup screen. */
@@ -70,6 +78,27 @@ public class DeliverAidView {
 
 	/** Mode > Dispatch: shows the Dispatch screen. */
 	private MenuItem dispatchItem;
+
+	/** Language > English. */
+	private RadioMenuItem englishItem;
+
+	/** Language > Français. */
+	private RadioMenuItem frenchItem;
+
+	/** Look > Modena: the default JavaFX look. */
+	private RadioMenuItem modenaItem;
+
+	/** Look > Caspian: the older JavaFX look. */
+	private RadioMenuItem caspianItem;
+
+	/** Theme > Light. */
+	private RadioMenuItem lightItem;
+
+	/** Theme > Dark. */
+	private RadioMenuItem darkItem;
+
+	/** Theme > Show toolbar: shows or hides the toolbar. */
+	private CheckMenuItem showToolbarItem;
 
 	/** Help > About: shows the About dialog. */
 	private MenuItem aboutItem;
@@ -103,6 +132,9 @@ public class DeliverAidView {
 
 	/** Setup screen: Clients, Locations, Drivers and Jobs tabs. */
 	private TabPane setupPane;
+
+	/** Jobs tab of the Setup screen. */
+	private Tab jobsTab;
 
 	/** Dispatch screen: job queue, details and actions. */
 	private BorderPane dispatchPane;
@@ -306,22 +338,54 @@ public class DeliverAidView {
 		showWelcome();
 	}
 
-	/** Builds the File, Mode and Help menus. */
+	/** Builds the File, Mode, Language, Look, Theme and Help menus. */
 	private void buildMenuBar() {
 		Menu fileMenu = new Menu("File");
+		newJobItem = new MenuItem("New job");
+		newJobItem.setAccelerator(KeyCombination.keyCombination("Shortcut+N"));
 		exitItem = new MenuItem("Exit");
-		fileMenu.getItems().add(exitItem);
+		exitItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"));
+		fileMenu.getItems().addAll(newJobItem, new SeparatorMenuItem(), exitItem);
 
 		Menu modeMenu = new Menu("Mode");
 		setupItem = new MenuItem("Setup");
 		dispatchItem = new MenuItem("Dispatch");
 		modeMenu.getItems().addAll(setupItem, dispatchItem);
 
+		Menu languageMenu = new Menu("Language");
+		ToggleGroup languageGroup = new ToggleGroup();
+		englishItem = new RadioMenuItem("English");
+		frenchItem = new RadioMenuItem("Français");
+		englishItem.setToggleGroup(languageGroup);
+		frenchItem.setToggleGroup(languageGroup);
+		englishItem.setSelected(true);
+		languageMenu.getItems().addAll(englishItem, frenchItem);
+
+		Menu lookMenu = new Menu("Look");
+		ToggleGroup lookGroup = new ToggleGroup();
+		modenaItem = new RadioMenuItem("Modena");
+		caspianItem = new RadioMenuItem("Caspian");
+		modenaItem.setToggleGroup(lookGroup);
+		caspianItem.setToggleGroup(lookGroup);
+		modenaItem.setSelected(true);
+		lookMenu.getItems().addAll(modenaItem, caspianItem);
+
+		Menu themeMenu = new Menu("Theme");
+		ToggleGroup themeGroup = new ToggleGroup();
+		lightItem = new RadioMenuItem("Light");
+		darkItem = new RadioMenuItem("Dark");
+		lightItem.setToggleGroup(themeGroup);
+		darkItem.setToggleGroup(themeGroup);
+		lightItem.setSelected(true);
+		showToolbarItem = new CheckMenuItem("Show toolbar");
+		showToolbarItem.setSelected(true);
+		themeMenu.getItems().addAll(lightItem, darkItem, new SeparatorMenuItem(), showToolbarItem);
+
 		Menu helpMenu = new Menu("Help");
 		aboutItem = new MenuItem("About");
 		helpMenu.getItems().add(aboutItem);
 
-		menuBar = new MenuBar(fileMenu, modeMenu, helpMenu);
+		menuBar = new MenuBar(fileMenu, modeMenu, languageMenu, lookMenu, themeMenu, helpMenu);
 	}
 
 	/** Builds the toolbar with the Setup and Dispatch buttons. */
@@ -355,11 +419,9 @@ public class DeliverAidView {
 		welcomePane.setAlignment(Pos.CENTER);
 
 		// Setup screen
-		setupPane = new TabPane(
-				new Tab("Clients", buildClientsTab()),
-				new Tab("Locations", buildLocationsTab()),
-				new Tab("Drivers", buildDriversTab()),
-				new Tab("Jobs", buildJobsTab()));
+		jobsTab = new Tab("Jobs", buildJobsTab());
+		setupPane = new TabPane(new Tab("Clients", buildClientsTab()), new Tab("Locations", buildLocationsTab()),
+				new Tab("Drivers", buildDriversTab()), jobsTab);
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
 		// Dispatch screen
@@ -376,8 +438,7 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildClientsTab() {
 		clientTable = new TableView<>();
-		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"),
-				column("Phone", "phone"));
+		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"), column("Phone", "phone"));
 		setUpTable(clientTable, "No clients yet");
 
 		clientProgress = new ProgressBar(0);
@@ -444,8 +505,8 @@ public class DeliverAidView {
 		trackCompleteness(locationProgress, locationClientBox, locationLabelField, locationAddressField,
 				locationPostalField, locationLatField, locationLonField);
 
-		return tableAndForm(locationTable, buildFormPanel(locationProgress, form, locationSaveButton,
-				locationDeleteButton, locationClearButton));
+		return tableAndForm(locationTable,
+				buildFormPanel(locationProgress, form, locationSaveButton, locationDeleteButton, locationClearButton));
 	}
 
 	/**
@@ -534,8 +595,8 @@ public class DeliverAidView {
 		jobDeleteButton = new Button("Delete");
 		jobClearButton = new Button("Clear");
 
-		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate,
-				jobPickupTime, jobDropoffDate, jobDropoffTime);
+		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate, jobPickupTime,
+				jobDropoffDate, jobDropoffTime);
 
 		return tableAndForm(jobTable,
 				buildFormPanel(jobProgress, form, jobSaveButton, jobDeleteButton, jobClearButton));
@@ -800,6 +861,23 @@ public class DeliverAidView {
 		statusLabel.setText("Dispatch mode");
 	}
 
+	/** Shows the Setup screen on the Jobs tab, ready for a new job. */
+	public void showNewJob() {
+		showSetup();
+		setupPane.getSelectionModel().select(jobsTab);
+		jobClientBox.requestFocus();
+	}
+
+	/**
+	 * Shows or hides the toolbar. A hidden toolbar also gives up its space.
+	 *
+	 * @param visible true to show the toolbar
+	 */
+	public void setToolBarVisible(boolean visible) {
+		toolBar.setVisible(visible);
+		toolBar.setManaged(visible);
+	}
+
 	// ========================= Getters ========================= //
 
 	/**
@@ -809,6 +887,10 @@ public class DeliverAidView {
 	 */
 	public BorderPane getRoot() {
 		return root;
+	}
+
+	public MenuItem getNewJobItem() {
+		return newJobItem;
 	}
 
 	public MenuItem getExitItem() {
@@ -821,6 +903,34 @@ public class DeliverAidView {
 
 	public MenuItem getDispatchItem() {
 		return dispatchItem;
+	}
+
+	public RadioMenuItem getEnglishItem() {
+		return englishItem;
+	}
+
+	public RadioMenuItem getFrenchItem() {
+		return frenchItem;
+	}
+
+	public RadioMenuItem getModenaItem() {
+		return modenaItem;
+	}
+
+	public RadioMenuItem getCaspianItem() {
+		return caspianItem;
+	}
+
+	public RadioMenuItem getLightItem() {
+		return lightItem;
+	}
+
+	public RadioMenuItem getDarkItem() {
+		return darkItem;
+	}
+
+	public CheckMenuItem getShowToolbarItem() {
+		return showToolbarItem;
 	}
 
 	public MenuItem getAboutItem() {

@@ -1,3 +1,4 @@
+
 /*
  * File: DeliverAidApp.java
  * Project: DeliverAid
@@ -14,7 +15,7 @@ import javafx.stage.Stage;
 /**
  * JavaFX application class for the DeliverAid console. Builds the window and
  * shows it.
- * 
+ *
  * @author James Lee
  */
 public class DeliverAidApp extends Application {
@@ -31,7 +32,10 @@ public class DeliverAidApp extends Application {
 		view.getDispatchButton().setOnAction(e -> view.showDispatch());
 		view.getWelcomeDispatchButton().setOnAction(e -> view.showDispatch());
 
+		view.getNewJobItem().setOnAction(e -> view.showNewJob());
 		view.getExitItem().setOnAction(e -> Platform.exit());
+
+		view.getShowToolbarItem().setOnAction(e -> view.setToolBarVisible(view.getShowToolbarItem().isSelected()));
 
 		view.getAboutItem().setOnAction(e -> {
 			Alert about = new Alert(Alert.AlertType.INFORMATION);
