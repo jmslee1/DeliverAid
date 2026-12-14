@@ -1,0 +1,12 @@
+/* DeliverAid: light theme. */
+
+.root {
+    -fx-base: #ececec;
+    -fx-background: #f4f4f4;
+    -fx-accent: #1e6fd9;
+    -fx-focus-color: #1e6fd9;
+}
+
+.alert-label {
+    -fx-text-fill: #c62828;
+}

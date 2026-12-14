@@ -407,7 +407,7 @@ public class DeliverAidView {
 	private void buildPanes() {
 		// Welcome screen
 		Label title = new Label("DeliverAid");
-		title.setStyle("-fx-font-size: 28px;");
+		title.getStyleClass().add("title");
 		Label subtitle = new Label("Choose a mode to begin");
 
 		welcomeSetupButton = new Button("Setup");
@@ -420,8 +420,11 @@ public class DeliverAidView {
 
 		// Setup screen
 		jobsTab = new Tab("Jobs", buildJobsTab());
-		setupPane = new TabPane(new Tab("Clients", buildClientsTab()), new Tab("Locations", buildLocationsTab()),
-				new Tab("Drivers", buildDriversTab()), jobsTab);
+		setupPane = new TabPane(
+				new Tab("Clients", buildClientsTab()),
+				new Tab("Locations", buildLocationsTab()),
+				new Tab("Drivers", buildDriversTab()),
+				jobsTab);
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
 		// Dispatch screen
@@ -438,7 +441,8 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildClientsTab() {
 		clientTable = new TableView<>();
-		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"), column("Phone", "phone"));
+		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"),
+				column("Phone", "phone"));
 		setUpTable(clientTable, "No clients yet");
 
 		clientProgress = new ProgressBar(0);
@@ -505,8 +509,8 @@ public class DeliverAidView {
 		trackCompleteness(locationProgress, locationClientBox, locationLabelField, locationAddressField,
 				locationPostalField, locationLatField, locationLonField);
 
-		return tableAndForm(locationTable,
-				buildFormPanel(locationProgress, form, locationSaveButton, locationDeleteButton, locationClearButton));
+		return tableAndForm(locationTable, buildFormPanel(locationProgress, form, locationSaveButton,
+				locationDeleteButton, locationClearButton));
 	}
 
 	/**
@@ -595,8 +599,8 @@ public class DeliverAidView {
 		jobDeleteButton = new Button("Delete");
 		jobClearButton = new Button("Clear");
 
-		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate, jobPickupTime,
-				jobDropoffDate, jobDropoffTime);
+		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate,
+				jobPickupTime, jobDropoffDate, jobDropoffTime);
 
 		return tableAndForm(jobTable,
 				buildFormPanel(jobProgress, form, jobSaveButton, jobDeleteButton, jobClearButton));
@@ -673,7 +677,7 @@ public class DeliverAidView {
 		exceptionButton = new Button("Report exception");
 
 		alertLabel = new Label("");
-		alertLabel.setStyle("-fx-text-fill: red; -fx-font-weight: bold;");
+		alertLabel.getStyleClass().add("alert-label");
 
 		Region spacer = new Region();
 		HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -699,7 +703,7 @@ public class DeliverAidView {
 	 */
 	private Label heading(String text) {
 		Label label = new Label(text);
-		label.setStyle("-fx-font-weight: bold;");
+		label.getStyleClass().add("heading");
 		return label;
 	}
 

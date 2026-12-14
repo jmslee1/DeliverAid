@@ -1,0 +1,14 @@
+/* DeliverAid: styles shared by the light and dark themes. */
+
+.title {
+    -fx-font-size: 28px;
+    -fx-font-weight: bold;
+}
+
+.heading {
+    -fx-font-weight: bold;
+}
+
+.alert-label {
+    -fx-font-weight: bold;
+}
