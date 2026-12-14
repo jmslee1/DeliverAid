@@ -196,28 +196,66 @@ public class DeliverAidView {
 	 *
 	 * @return the tab content
 	 */
+	@SuppressWarnings("unchecked")
 	private Node buildDriversTab() {
-		// ---- Left: table ----
 		driverTable = new TableView<>();
-		TableColumn<Driver, Integer> idCol = new TableColumn<>("ID");
-		idCol.setCellValueFactory(new PropertyValueFactory<>("id"));
-		TableColumn<Driver, String> nameCol = new TableColumn<>("Name");
-		nameCol.setCellValueFactory(new PropertyValueFactory<>("name"));
-		TableColumn<Driver, Boolean> activeCol = new TableColumn<>("Active");
-		activeCol.setCellValueFactory(new PropertyValueFactory<>("active"));
-		driverTable.getColumns().addAll(idCol, nameCol, activeCol);
-		driverTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-		driverTable.setPlaceholder(new Label("No drivers yet"));
+		driverTable.getColumns().addAll(column("ID", "id"), column("Name", "name"), column("Active", "active"));
+		setUpTable(driverTable, "No drivers yet");
 
-		// ---- Right: form ----
 		driverProgress = new ProgressBar(0);
-		driverProgress.setMaxWidth(Double.MAX_VALUE);
-
 		driverNameField = new TextField();
 		driverPinField = new PasswordField();
 		driverActiveBox = new CheckBox();
 		driverActiveBox.setSelected(true);
 
+		GridPane form = newFormGrid();
+		addRow(form, 0, "Name:", driverNameField);
+		addRow(form, 1, "PIN:", driverPinField);
+		addRow(form, 2, "Active:", driverActiveBox);
+
+		driverSaveButton = new Button("Save");
+		driverDeleteButton = new Button("Delete");
+		driverClearButton = new Button("Clear");
+
+		return tableAndForm(driverTable,
+				buildFormPanel(driverProgress, form, driverSaveButton, driverDeleteButton, driverClearButton));
+	}
+
+	// ===================== Layout helpers ===================== //
+
+	/**
+	 * Creates a table column that reads its value from a getter on each row.
+	 *
+	 * @param <S>      row type
+	 * @param <T>      value type shown in the column
+	 * @param title    column heading
+	 * @param property property name; "name" is getName() or isName()
+	 * @return the configured column
+	 */
+	private <S, T> TableColumn<S, T> column(String title, String property) {
+		TableColumn<S, T> col = new TableColumn<>(title);
+		col.setCellValueFactory(new PropertyValueFactory<>(property));
+		return col;
+	}
+
+	/**
+	 * Applies the settings shared by every Setup table.
+	 *
+	 * @param table       the table to set up
+	 * @param placeholder text shown while the table is empty
+	 */
+	private void setUpTable(TableView<?> table, String placeholder) {
+		table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+		table.setPlaceholder(new Label(placeholder));
+	}
+
+	/**
+	 * Creates a two-column form grid: 130px right-aligned labels and a field column
+	 * that takes the remaining width.
+	 *
+	 * @return the empty form grid
+	 */
+	private GridPane newFormGrid() {
 		GridPane form = new GridPane();
 		form.setHgap(10);
 		form.setVgap(8);
@@ -226,28 +264,54 @@ public class DeliverAidView {
 		ColumnConstraints fieldCol = new ColumnConstraints();
 		fieldCol.setHgrow(Priority.ALWAYS);
 		form.getColumnConstraints().addAll(labelCol, fieldCol);
+		return form;
+	}
 
-		form.add(new Label("Name:"), 0, 0);
-		form.add(driverNameField, 1, 0);
-		form.add(new Label("PIN:"), 0, 1);
-		form.add(driverPinField, 1, 1);
-		form.add(new Label("Active:"), 0, 2);
-		form.add(driverActiveBox, 1, 2);
+	/**
+	 * Adds one label and field pair to a form grid.
+	 *
+	 * @param form  the form grid
+	 * @param row   row index, starting at 0
+	 * @param label label text
+	 * @param field the input control
+	 */
+	private void addRow(GridPane form, int row, String label, Node field) {
+		form.add(new Label(label), 0, row);
+		form.add(field, 1, row);
+	}
 
-		driverSaveButton = new Button("Save");
-		driverDeleteButton = new Button("Delete");
-		driverClearButton = new Button("Clear");
-		HBox buttons = new HBox(10, driverSaveButton, driverDeleteButton, driverClearButton);
+	/**
+	 * Builds the right-hand form panel: completeness bar, form and buttons in a
+	 * VBox pinned to all four edges of an AnchorPane.
+	 *
+	 * @param progress the completeness bar
+	 * @param form     the form grid
+	 * @param buttons  the action buttons
+	 * @return the panel
+	 */
+	private AnchorPane buildFormPanel(ProgressBar progress, GridPane form, Button... buttons) {
+		progress.setMaxWidth(Double.MAX_VALUE);
+		HBox buttonRow = new HBox(10, buttons);
+		VBox box = new VBox(12, new Label("Completeness"), progress, form, buttonRow);
 
-		VBox box = new VBox(12, new Label("Completeness"), driverProgress, form, buttons);
-		AnchorPane formPane = new AnchorPane(box);
+		AnchorPane panel = new AnchorPane(box);
 		AnchorPane.setTopAnchor(box, 10.0);
 		AnchorPane.setBottomAnchor(box, 10.0);
 		AnchorPane.setLeftAnchor(box, 10.0);
 		AnchorPane.setRightAnchor(box, 10.0);
+		return panel;
+	}
 
-		SplitPane split = new SplitPane(driverTable, formPane);
-		split.setDividerPositions(0.55);
+	/**
+	 * Places a table and a form panel side by side with a draggable divider.
+	 *
+	 * @param table left table
+	 * @param form  right-side form panel
+	 * @return the split pane
+	 */
+	private SplitPane tableAndForm(TableView<?> table, AnchorPane form) {
+		SplitPane split = new SplitPane(table, form);
+		split.setDividerPositions(0.5);
 		return split;
 	}
 
