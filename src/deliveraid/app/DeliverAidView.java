@@ -17,6 +17,8 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ComboBoxBase;
+import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.Menu;
@@ -31,6 +33,7 @@ import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.control.ToolBar;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.AnchorPane;
@@ -337,6 +340,8 @@ public class DeliverAidView {
 		clientDeleteButton = new Button("Delete");
 		clientClearButton = new Button("Clear");
 
+		trackCompleteness(clientProgress, clientNameField, clientTypeBox, clientPhoneField);
+
 		return tableAndForm(clientTable,
 				buildFormPanel(clientProgress, form, clientSaveButton, clientDeleteButton, clientClearButton));
 	}
@@ -380,6 +385,9 @@ public class DeliverAidView {
 		locationDeleteButton = new Button("Delete");
 		locationClearButton = new Button("Clear");
 
+		trackCompleteness(locationProgress, locationClientBox, locationLabelField, locationAddressField,
+				locationPostalField, locationLatField, locationLonField);
+
 		return tableAndForm(locationTable, buildFormPanel(locationProgress, form, locationSaveButton,
 				locationDeleteButton, locationClearButton));
 	}
@@ -409,6 +417,8 @@ public class DeliverAidView {
 		driverSaveButton = new Button("Save");
 		driverDeleteButton = new Button("Delete");
 		driverClearButton = new Button("Clear");
+
+		trackCompleteness(driverProgress, driverNameField, driverPinField);
 
 		return tableAndForm(driverTable,
 				buildFormPanel(driverProgress, form, driverSaveButton, driverDeleteButton, driverClearButton));
@@ -467,6 +477,9 @@ public class DeliverAidView {
 		jobSaveButton = new Button("Save");
 		jobDeleteButton = new Button("Delete");
 		jobClearButton = new Button("Clear");
+
+		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate,
+				jobPickupTime, jobDropoffDate, jobDropoffTime);
 
 		return tableAndForm(jobTable,
 				buildFormPanel(jobProgress, form, jobSaveButton, jobDeleteButton, jobClearButton));
@@ -564,6 +577,50 @@ public class DeliverAidView {
 		SplitPane split = new SplitPane(table, form);
 		split.setDividerPositions(0.5);
 		return split;
+	}
+
+	/**
+	 * Makes a progress bar show how many of the given required fields are filled
+	 * in. Updates on every change to any of them.
+	 *
+	 * @param bar    the completeness bar to update
+	 * @param fields the required fields
+	 */
+	private void trackCompleteness(ProgressBar bar, Control... fields) {
+		Runnable update = () -> {
+			int filled = 0;
+			for (Control field : fields) {
+				if (isFilled(field)) {
+					filled++;
+				}
+			}
+			bar.setProgress(filled / (double) fields.length);
+		};
+
+		for (Control field : fields) {
+			if (field instanceof TextInputControl text) {
+				text.textProperty().addListener((obs, oldValue, newValue) -> update.run());
+			} else if (field instanceof ComboBoxBase<?> box) {
+				box.valueProperty().addListener((obs, oldValue, newValue) -> update.run());
+			}
+		}
+		update.run();
+	}
+
+	/**
+	 * Returns whether a required field has a value.
+	 *
+	 * @param field a text field, password field, combo box or date picker
+	 * @return true if the field is filled in
+	 */
+	private boolean isFilled(Control field) {
+		if (field instanceof TextInputControl text) {
+			return !text.getText().isBlank();
+		}
+		if (field instanceof ComboBoxBase<?> box) {
+			return box.getValue() != null;
+		}
+		return false;
 	}
 
 	// ======================= Show screens ======================= //
