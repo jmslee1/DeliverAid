@@ -10,6 +10,7 @@ import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.FlowLayout;
@@ -19,6 +20,8 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.LinkedHashMap;
@@ -26,18 +29,28 @@ import java.util.Map;
 import java.util.Random;
 
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.JCheckBox;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
+import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JSpinner;
 import javax.swing.JTextField;
+import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SpringLayout;
+import javax.swing.text.JTextComponent;
 
 /**
  * Driver app window. Drivers log in, see their assigned jobs and report pickups,
@@ -77,6 +90,21 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Action command: reload the assigned jobs and temperature. */
 	private static final String CMD_REFRESH = "refresh";
 
+	/** Action command: close the app after confirming. */
+	private static final String CMD_EXIT = "exit";
+
+	/** Action command: switch to the light theme. */
+	private static final String CMD_LIGHT = "light";
+
+	/** Action command: switch to the dark theme. */
+	private static final String CMD_DARK = "dark";
+
+	/** Action command: show or hide the status bar. */
+	private static final String CMD_STATUS_BAR = "statusBar";
+
+	/** Action command: show the About dialog. */
+	private static final String CMD_ABOUT = "about";
+
 	/** Job status: assigned to this driver, not yet picked up. */
 	private static final String ASSIGNED = "ASSIGNED";
 
@@ -115,6 +143,26 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 
 	/** Panel at the bottom of the window holding the status text. */
 	private JPanel statusBar;
+
+	// --- Menus and toolbar --- //
+
+	/** File > Connect: logs in with the details on the Login screen. */
+	private JMenuItem connectItem;
+
+	/** File > Disconnect: logs out and returns to the Login screen. */
+	private JMenuItem disconnectItem;
+
+	/** View > Show status bar. */
+	private JCheckBoxMenuItem statusBarItem;
+
+	/** Toolbar button: connect. */
+	private JButton connectButton;
+
+	/** Toolbar button: disconnect. */
+	private JButton disconnectButton;
+
+	/** True when the dark theme is on. */
+	private boolean dark = false;
 
 	// --- Login screen --- //
 
@@ -174,8 +222,14 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	public DriverClientFrame() {
 		super("DeliverAid Driver");
 
+		setJMenuBar(buildMenuBar());
+
+		JPanel top = new JPanel(new BorderLayout());
+		top.add(buildToolBar(), BorderLayout.NORTH);
+		top.add(buildHeader(), BorderLayout.CENTER);
+
 		JPanel root = new JPanel(new BorderLayout());
-		root.add(buildHeader(), BorderLayout.NORTH);
+		root.add(top, BorderLayout.NORTH);
 		root.add(buildCards(), BorderLayout.CENTER);
 		root.add(buildStatusBar(), BorderLayout.SOUTH);
 		setContentPane(root);
@@ -193,6 +247,141 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		setLocationRelativeTo(null);
 
 		showCard(LOGIN_CARD, "Not connected");
+		setConnected(false);
+		applyTheme();
+	}
+
+	/**
+	 * Builds the menu bar: File (Connect, Disconnect, Exit), View (Light, Dark,
+	 * Show status bar) and Help (About).
+	 *
+	 * @return the menu bar
+	 */
+	private JMenuBar buildMenuBar() {
+		JMenu fileMenu = new JMenu("File");
+		fileMenu.setMnemonic(KeyEvent.VK_F);
+		connectItem = menuItem("Connect", CMD_LOGIN);
+		disconnectItem = menuItem("Disconnect", CMD_LOGOUT);
+		JMenuItem exitItem = menuItem("Exit", CMD_EXIT);
+		exitItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_Q, InputEvent.CTRL_DOWN_MASK));
+		fileMenu.add(connectItem);
+		fileMenu.add(disconnectItem);
+		fileMenu.addSeparator();
+		fileMenu.add(exitItem);
+
+		JMenu viewMenu = new JMenu("View");
+		viewMenu.setMnemonic(KeyEvent.VK_V);
+		JRadioButtonMenuItem lightItem = new JRadioButtonMenuItem("Light", true);
+		lightItem.setActionCommand(CMD_LIGHT);
+		lightItem.addActionListener(this);
+		JRadioButtonMenuItem darkItem = new JRadioButtonMenuItem("Dark");
+		darkItem.setActionCommand(CMD_DARK);
+		darkItem.addActionListener(this);
+		ButtonGroup themeGroup = new ButtonGroup();
+		themeGroup.add(lightItem);
+		themeGroup.add(darkItem);
+		statusBarItem = new JCheckBoxMenuItem("Show status bar", true);
+		statusBarItem.setActionCommand(CMD_STATUS_BAR);
+		statusBarItem.addActionListener(this);
+		viewMenu.add(lightItem);
+		viewMenu.add(darkItem);
+		viewMenu.addSeparator();
+		viewMenu.add(statusBarItem);
+
+		JMenu helpMenu = new JMenu("Help");
+		helpMenu.setMnemonic(KeyEvent.VK_H);
+		helpMenu.add(menuItem("About", CMD_ABOUT));
+
+		JMenuBar bar = new JMenuBar();
+		bar.add(fileMenu);
+		bar.add(viewMenu);
+		bar.add(helpMenu);
+		return bar;
+	}
+
+	/**
+	 * Creates a menu item wired to actionPerformed.
+	 *
+	 * @param text    item text
+	 * @param command action command
+	 * @return the menu item
+	 */
+	private JMenuItem menuItem(String text, String command) {
+		JMenuItem item = new JMenuItem(text);
+		item.setActionCommand(command);
+		item.addActionListener(this);
+		return item;
+	}
+
+	/**
+	 * Builds the toolbar with Connect and Disconnect buttons. The toolbar is
+	 * fixed in place.
+	 *
+	 * @return the toolbar
+	 */
+	private JToolBar buildToolBar() {
+		connectButton = new JButton("Connect");
+		connectButton.setActionCommand(CMD_LOGIN);
+		connectButton.addActionListener(this);
+		disconnectButton = new JButton("Disconnect");
+		disconnectButton.setActionCommand(CMD_LOGOUT);
+		disconnectButton.addActionListener(this);
+
+		JToolBar toolBar = new JToolBar();
+		toolBar.setFloatable(false);
+		toolBar.add(connectButton);
+		toolBar.add(disconnectButton);
+		return toolBar;
+	}
+
+	/**
+	 * Enables Connect or Disconnect in the menu and toolbar to match the login
+	 * state.
+	 *
+	 * @param connected true once the driver has logged in
+	 */
+	private void setConnected(boolean connected) {
+		connectItem.setEnabled(!connected);
+		connectButton.setEnabled(!connected);
+		disconnectItem.setEnabled(connected);
+		disconnectButton.setEnabled(connected);
+	}
+
+	/** Applies the light or dark colours to every component in the window. */
+	private void applyTheme() {
+		Color background = dark ? new Color(0x2B2B2B) : new Color(0xEEEEEE);
+		Color fieldBackground = dark ? new Color(0x3C3F41) : Color.WHITE;
+		Color text = dark ? new Color(0xE0E0E0) : Color.BLACK;
+		applyColors(getContentPane(), background, fieldBackground, text);
+		repaint();
+	}
+
+	/**
+	 * Sets colours on a component and, if it holds others, on each of them.
+	 *
+	 * @param c               the component
+	 * @param background      panel and label background
+	 * @param fieldBackground text field and list background
+	 * @param text            text colour
+	 */
+	private void applyColors(Component c, Color background, Color fieldBackground, Color text) {
+		if (c instanceof JTextComponent field) {
+			field.setBackground(fieldBackground);
+			field.setForeground(text);
+			field.setCaretColor(text);
+		} else if (c instanceof JComboBox<?> box) {
+			box.setBackground(fieldBackground);
+			box.setForeground(text);
+		} else if (c instanceof JPanel || c instanceof JLabel || c instanceof JToolBar
+				|| c instanceof JCheckBox) {
+			c.setBackground(background);
+			c.setForeground(text);
+		}
+		if (c instanceof Container container) {
+			for (Component child : container.getComponents()) {
+				applyColors(child, background, fieldBackground, text);
+			}
+		}
 	}
 
 	/**
@@ -356,6 +545,7 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 			return;
 		}
 		loadSampleJobs();
+		setConnected(true);
 		showCard(JOB_CARD, "Logged in as driver " + idText + " (offline)");
 	}
 
@@ -567,8 +757,22 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 			pinField.setText("");
 			updateLoginProgress();
 			jobBox.removeAllItems();
+			setConnected(false);
 			showCard(LOGIN_CARD, "Not connected");
 		}
+		case CMD_EXIT -> confirmExit();
+		case CMD_LIGHT -> {
+			dark = false;
+			applyTheme();
+		}
+		case CMD_DARK -> {
+			dark = true;
+			applyTheme();
+		}
+		case CMD_STATUS_BAR -> statusBar.setVisible(statusBarItem.isSelected());
+		case CMD_ABOUT -> JOptionPane.showMessageDialog(this,
+				"DeliverAid Driver\nReports pickups, deliveries and problems to the dispatcher.\nBy James Lee",
+				"About", JOptionPane.INFORMATION_MESSAGE);
 		case CMD_SELECT_JOB -> updateJobScreen();
 		case CMD_PICKED_UP -> setJobStatus(PICKED_UP, "picked up");
 		case CMD_DELIVERED -> setJobStatus(DELIVERED, "delivered");
