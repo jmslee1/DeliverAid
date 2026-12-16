@@ -13,6 +13,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.FlowLayout;
+import java.awt.GridLayout;
 import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -20,9 +21,13 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -33,10 +38,9 @@ import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SpringLayout;
-import javax.swing.SwingConstants;
 
 /**
- * Driver window. Drivers log in, see their assigned jobs and report pickups,
+ * Driver app window. Drivers log in, see their assigned jobs and report pickups,
  * deliveries and problems. The window has a header, a card area that switches
  * between the Login and Job screens, and a status bar.
  *
@@ -58,13 +62,43 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Action command: log out and show the Login screen. */
 	private static final String CMD_LOGOUT = "logout";
 
-	/** Space between the form and the edges of its panel. */
+	/** Action command: a different job was chosen in the job list. */
+	private static final String CMD_SELECT_JOB = "selectJob";
+
+	/** Action command: report the selected job as picked up. */
+	private static final String CMD_PICKED_UP = "pickedUp";
+
+	/** Action command: report the selected job as delivered. */
+	private static final String CMD_DELIVERED = "delivered";
+
+	/** Action command: report a problem with the selected job. */
+	private static final String CMD_PROBLEM = "problem";
+
+	/** Action command: reload the assigned jobs and temperature. */
+	private static final String CMD_REFRESH = "refresh";
+
+	/** Job status: assigned to this driver, not yet picked up. */
+	private static final String ASSIGNED = "ASSIGNED";
+
+	/** Job status: picked up, in transit. */
+	private static final String PICKED_UP = "PICKED_UP";
+
+	/** Job status: delivered. */
+	private static final String DELIVERED = "DELIVERED";
+
+	/** Job status: a problem was reported. */
+	private static final String EXCEPTION = "EXCEPTION";
+
+	/** Degree sign followed by C, written as an escape so the source stays ASCII. */
+	private static final String DEGREES_C = "\u00B0C";
+
+	/** Space between the form and the edges of its panel, in pixels. */
 	private static final int MARGIN = 12;
 
-	/** Vertical space between form rows. */
+	/** Vertical space between form rows, in pixels. */
 	private static final int GAP = 8;
 
-	/** Width of the label column. */
+	/** Width of the label column, in pixels. */
 	private static final int LABEL_WIDTH = 110;
 
 	/** Layout that shows one card (screen) at a time. */
@@ -101,6 +135,38 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 
 	/** Logs in with the details in the form. */
 	private JButton loginButton;
+
+	// --- Job screen --- //
+
+	/** Jobs assigned to this driver. */
+	private JComboBox<String> jobBox;
+
+	/** Status of the selected job. */
+	private JLabel jobStatusLabel;
+
+	/** Reports the selected job as picked up. */
+	private JButton pickedUpButton;
+
+	/** Reports the selected job as delivered. */
+	private JButton deliveredButton;
+
+	/** Reports a problem with the selected job. */
+	private JButton problemButton;
+
+	/** Reloads the assigned jobs and temperature. */
+	private JButton refreshButton;
+
+	/** Latest temperature reading from the cooler. */
+	private JLabel temperatureLabel;
+
+	/** Allowed temperature range for the selected job. */
+	private JLabel rangeLabel;
+
+	/** Status of each assigned job, by job name, in list order. Offline sample data. */
+	private final transient Map<String, String> jobStatuses = new LinkedHashMap<>();
+
+	/** Generates sample temperature readings while offline. */
+	private final Random random = new Random();
 
 	/**
 	 * Creates the driver window and builds its layout.
@@ -225,9 +291,9 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	}
 
 	/**
-	 * Places one label and field row in a SpringLayout form. The field starts after
-	 * a fixed-width label column and stretches to the panel's right edge; the label
-	 * is centred vertically on the field.
+	 * Places one label and field row in a SpringLayout form. The field starts
+	 * after a fixed-width label column and stretches to the panel's right edge;
+	 * the label is centred vertically on the field.
 	 *
 	 * @param layout the form's SpringLayout
 	 * @param form   the form panel
@@ -235,7 +301,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	 * @param field  the row's input control
 	 * @param above  the field of the previous row, or null for the first row
 	 */
-	private void placeRow(SpringLayout layout, JPanel form, JLabel label, Component field, Component above) {
+	private void placeRow(SpringLayout layout, JPanel form, JLabel label, Component field,
+			Component above) {
 		if (above == null) {
 			layout.putConstraint(SpringLayout.NORTH, field, MARGIN, SpringLayout.NORTH, form);
 		} else {
@@ -273,7 +340,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		updateLoginProgress();
 		String idText = driverIdField.getText().trim();
 		if (!idText.matches("\\d+")) {
-			JOptionPane.showMessageDialog(this, "Driver ID must be a number.", "Log in", JOptionPane.WARNING_MESSAGE);
+			JOptionPane.showMessageDialog(this, "Driver ID must be a number.", "Log in",
+					JOptionPane.WARNING_MESSAGE);
 			driverIdField.requestFocusInWindow();
 			return;
 		}
@@ -287,28 +355,166 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 			hostField.requestFocusInWindow();
 			return;
 		}
+		loadSampleJobs();
 		showCard(JOB_CARD, "Logged in as driver " + idText + " (offline)");
 	}
 
 	/**
-	 * Builds the Job screen.
+	 * Builds the Job screen: the assigned-job list and status at the top, four
+	 * large action buttons in a 2 x 2 grid, and the temperature readout and Log
+	 * out button at the bottom.
 	 *
 	 * @return the Job card
 	 */
 	private JPanel buildJobCard() {
-		JLabel label = new JLabel("Job screen", SwingConstants.CENTER);
+		// ---- Top: job list and status ----
+		jobBox = new JComboBox<>();
+		jobBox.setActionCommand(CMD_SELECT_JOB);
+		jobBox.addActionListener(this);
+
+		jobStatusLabel = new JLabel("Status: -");
+		jobStatusLabel.setFont(jobStatusLabel.getFont().deriveFont(Font.BOLD));
+
+		JPanel top = new JPanel(new BorderLayout(0, GAP));
+		top.setBorder(BorderFactory.createEmptyBorder(MARGIN, MARGIN, 0, MARGIN));
+		top.add(new JLabel("Assigned job:"), BorderLayout.NORTH);
+		top.add(jobBox, BorderLayout.CENTER);
+		top.add(jobStatusLabel, BorderLayout.SOUTH);
+
+		// ---- Centre: action buttons ----
+		pickedUpButton = bigButton("Picked up", CMD_PICKED_UP);
+		deliveredButton = bigButton("Delivered", CMD_DELIVERED);
+		problemButton = bigButton("Report problem", CMD_PROBLEM);
+		refreshButton = bigButton("Refresh", CMD_REFRESH);
+
+		JPanel buttons = new JPanel(new GridLayout(2, 2, GAP, GAP));
+		buttons.setBorder(BorderFactory.createEmptyBorder(MARGIN, MARGIN, MARGIN, MARGIN));
+		buttons.add(pickedUpButton);
+		buttons.add(deliveredButton);
+		buttons.add(problemButton);
+		buttons.add(refreshButton);
+
+		// ---- Bottom: temperature readout and Log out ----
+		temperatureLabel = new JLabel("-");
+		temperatureLabel.setFont(temperatureLabel.getFont().deriveFont(Font.BOLD, 16f));
+		rangeLabel = new JLabel();
+
+		JPanel tempRow = new JPanel(new FlowLayout(FlowLayout.LEFT, GAP, 0));
+		tempRow.add(new JLabel("Temperature:"));
+		tempRow.add(temperatureLabel);
+		tempRow.add(rangeLabel);
 
 		JButton logoutButton = new JButton("Log out");
 		logoutButton.setActionCommand(CMD_LOGOUT);
 		logoutButton.addActionListener(this);
 
-		JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.CENTER));
-		buttonRow.add(logoutButton);
+		JPanel bottom = new JPanel(new BorderLayout());
+		bottom.setBorder(BorderFactory.createEmptyBorder(0, MARGIN - 4, MARGIN, MARGIN));
+		bottom.add(tempRow, BorderLayout.WEST);
+		bottom.add(logoutButton, BorderLayout.EAST);
 
 		JPanel card = new JPanel(new BorderLayout());
-		card.add(label, BorderLayout.CENTER);
-		card.add(buttonRow, BorderLayout.SOUTH);
+		card.add(top, BorderLayout.NORTH);
+		card.add(buttons, BorderLayout.CENTER);
+		card.add(bottom, BorderLayout.SOUTH);
 		return card;
+	}
+
+	/**
+	 * Creates a large action button for the Job screen.
+	 *
+	 * @param text    button text
+	 * @param command action command sent to actionPerformed
+	 * @return the button
+	 */
+	private JButton bigButton(String text, String command) {
+		JButton button = new JButton(text);
+		button.setFont(button.getFont().deriveFont(Font.BOLD, 16f));
+		button.setActionCommand(command);
+		button.addActionListener(this);
+		return button;
+	}
+
+	/**
+	 * Fills the job list with sample jobs while the app is offline.
+	 */
+	private void loadSampleJobs() {
+		jobStatuses.clear();
+		jobStatuses.put("J-104  Clinic A to Main lab", ASSIGNED);
+		jobStatuses.put("J-107  Pharmacy to Clinic B", ASSIGNED);
+		jobStatuses.put("J-111  Main lab to Clinic A", PICKED_UP);
+
+		jobBox.removeAllItems();
+		for (String job : jobStatuses.keySet()) {
+			jobBox.addItem(job);
+		}
+		readTemperature();
+		updateJobScreen();
+	}
+
+	/**
+	 * Shows the selected job's status and enables only the actions that are
+	 * allowed from that status.
+	 */
+	private void updateJobScreen() {
+		String job = (String) jobBox.getSelectedItem();
+		String status = job == null ? null : jobStatuses.get(job);
+
+		jobStatusLabel.setText("Status: " + (status == null ? "-" : status));
+		pickedUpButton.setEnabled(ASSIGNED.equals(status));
+		deliveredButton.setEnabled(PICKED_UP.equals(status));
+		problemButton.setEnabled(ASSIGNED.equals(status) || PICKED_UP.equals(status));
+		rangeLabel.setText(job == null ? "" : "(allowed 2 to 8 " + DEGREES_C + ")");
+	}
+
+	/**
+	 * Sets a new sample temperature reading while the app is offline.
+	 */
+	private void readTemperature() {
+		double celsius = 3 + random.nextDouble() * 4;
+		temperatureLabel.setText(String.format("%.1f %s", celsius, DEGREES_C));
+	}
+
+	/**
+	 * Changes the selected job's status and reports it in the status bar.
+	 *
+	 * @param newStatus the job's new status
+	 * @param message   status bar text, e.g. "picked up"
+	 */
+	private void setJobStatus(String newStatus, String message) {
+		String job = (String) jobBox.getSelectedItem();
+		if (job == null) {
+			return;
+		}
+		jobStatuses.put(job, newStatus);
+		updateJobScreen();
+		statusLabel.setText(jobId(job) + " " + message + " (offline)");
+	}
+
+	/**
+	 * Asks the driver to describe a problem, then marks the selected job.
+	 */
+	private void reportProblem() {
+		String job = (String) jobBox.getSelectedItem();
+		if (job == null) {
+			return;
+		}
+		String note = JOptionPane.showInputDialog(this, "Describe the problem with " + jobId(job) + ":",
+				"Report problem", JOptionPane.WARNING_MESSAGE);
+		if (note == null || note.isBlank()) {
+			return;
+		}
+		setJobStatus(EXCEPTION, "problem reported: " + note.trim());
+	}
+
+	/**
+	 * Returns the job ID part of a job list entry, e.g. "J-104".
+	 *
+	 * @param job a job list entry
+	 * @return the job ID
+	 */
+	private String jobId(String job) {
+		return job.split("\\s+")[0];
 	}
 
 	/**
@@ -348,8 +554,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	}
 
 	/**
-	 * Handles every button and menu item in the window. Each control sets an action
-	 * command; this method branches on it.
+	 * Handles every button and menu item in the window. Each control sets an
+	 * action command; this method branches on it.
 	 *
 	 * @param e the action event
 	 */
@@ -360,7 +566,16 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		case CMD_LOGOUT -> {
 			pinField.setText("");
 			updateLoginProgress();
+			jobBox.removeAllItems();
 			showCard(LOGIN_CARD, "Not connected");
+		}
+		case CMD_SELECT_JOB -> updateJobScreen();
+		case CMD_PICKED_UP -> setJobStatus(PICKED_UP, "picked up");
+		case CMD_DELIVERED -> setJobStatus(DELIVERED, "delivered");
+		case CMD_PROBLEM -> reportProblem();
+		case CMD_REFRESH -> {
+			readTemperature();
+			statusLabel.setText("Refreshed (offline)");
 		}
 		default -> System.err.println("Unknown command: " + e.getActionCommand());
 		}
