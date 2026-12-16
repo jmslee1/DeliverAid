@@ -6,6 +6,9 @@
 
 package deliveraid.app;
 
+import java.util.MissingResourceException;
+import java.util.ResourceBundle;
+
 import deliveraid.model.Client;
 import deliveraid.model.CustodyEvent;
 import deliveraid.model.Driver;
@@ -16,8 +19,8 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.CheckMenuItem;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ComboBoxBase;
 import javafx.scene.control.Control;
@@ -54,13 +57,31 @@ import javafx.scene.layout.VBox;
 
 /**
  * Builds the DeliverAid console screens. Exposes controls through getters only.
+ * All visible text comes from a resource bundle, so the view can be built in
+ * any supported language.
  *
  * @author James Lee
  */
 public class DeliverAidView {
 
+	/** The screens the main window can show. */
+	public enum Screen {
+		/** Start screen with the two mode buttons. */
+		WELCOME,
+		/** Setup screen with the record tabs. */
+		SETUP,
+		/** Dispatch screen with the job queue. */
+		DISPATCH
+	}
+
+	/** Text for every label, menu, button and message, in the chosen language. */
+	private final ResourceBundle bundle;
+
 	/** Root layout of the main window. */
 	private final BorderPane root = new BorderPane();
+
+	/** Screen currently shown in the centre of the window. */
+	private Screen currentScreen;
 
 	// --- Menu Bar --- //
 
@@ -327,9 +348,12 @@ public class DeliverAidView {
 	private Label alertLabel;
 
 	/**
-	 * Creates the view and builds every screen.
+	 * Creates the view and builds every screen in the bundle's language.
+	 *
+	 * @param bundle text for every visible string
 	 */
-	public DeliverAidView() {
+	public DeliverAidView(ResourceBundle bundle) {
+		this.bundle = bundle;
 		buildMenuBar();
 		buildToolBar();
 		buildStatusBar();
@@ -338,51 +362,67 @@ public class DeliverAidView {
 		showWelcome();
 	}
 
+	/**
+	 * Returns the text for a key in the current language. A missing key shows as
+	 * !key! so it is easy to spot on screen instead of crashing the view.
+	 *
+	 * @param key bundle key, e.g. "menu.file"
+	 * @return the translated text
+	 */
+	public String text(String key) {
+		try {
+			return bundle.getString(key);
+		} catch (MissingResourceException e) {
+			System.err.println("Missing text for key: " + key);
+			return "!" + key + "!";
+		}
+	}
+
 	/** Builds the File, Mode, Language, Look, Theme and Help menus. */
 	private void buildMenuBar() {
-		Menu fileMenu = new Menu("File");
-		newJobItem = new MenuItem("New job");
+		Menu fileMenu = new Menu(text("menu.file"));
+		newJobItem = new MenuItem(text("menu.file.newJob"));
 		newJobItem.setAccelerator(KeyCombination.keyCombination("Shortcut+N"));
-		exitItem = new MenuItem("Exit");
+		exitItem = new MenuItem(text("menu.file.exit"));
 		exitItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"));
 		fileMenu.getItems().addAll(newJobItem, new SeparatorMenuItem(), exitItem);
 
-		Menu modeMenu = new Menu("Mode");
-		setupItem = new MenuItem("Setup");
-		dispatchItem = new MenuItem("Dispatch");
+		Menu modeMenu = new Menu(text("menu.mode"));
+		setupItem = new MenuItem(text("mode.setup"));
+		dispatchItem = new MenuItem(text("mode.dispatch"));
 		modeMenu.getItems().addAll(setupItem, dispatchItem);
 
-		Menu languageMenu = new Menu("Language");
+		Menu languageMenu = new Menu(text("menu.language"));
 		ToggleGroup languageGroup = new ToggleGroup();
-		englishItem = new RadioMenuItem("English");
-		frenchItem = new RadioMenuItem("Français");
+		englishItem = new RadioMenuItem(text("menu.language.english"));
+		frenchItem = new RadioMenuItem(text("menu.language.french"));
 		englishItem.setToggleGroup(languageGroup);
 		frenchItem.setToggleGroup(languageGroup);
 		englishItem.setSelected(true);
 		languageMenu.getItems().addAll(englishItem, frenchItem);
 
-		Menu lookMenu = new Menu("Look");
+		Menu lookMenu = new Menu(text("menu.look"));
 		ToggleGroup lookGroup = new ToggleGroup();
-		modenaItem = new RadioMenuItem("Modena");
-		caspianItem = new RadioMenuItem("Caspian");
+		modenaItem = new RadioMenuItem(text("menu.look.modena"));
+		caspianItem = new RadioMenuItem(text("menu.look.caspian"));
 		modenaItem.setToggleGroup(lookGroup);
 		caspianItem.setToggleGroup(lookGroup);
 		modenaItem.setSelected(true);
 		lookMenu.getItems().addAll(modenaItem, caspianItem);
 
-		Menu themeMenu = new Menu("Theme");
+		Menu themeMenu = new Menu(text("menu.theme"));
 		ToggleGroup themeGroup = new ToggleGroup();
-		lightItem = new RadioMenuItem("Light");
-		darkItem = new RadioMenuItem("Dark");
+		lightItem = new RadioMenuItem(text("menu.theme.light"));
+		darkItem = new RadioMenuItem(text("menu.theme.dark"));
 		lightItem.setToggleGroup(themeGroup);
 		darkItem.setToggleGroup(themeGroup);
 		lightItem.setSelected(true);
-		showToolbarItem = new CheckMenuItem("Show toolbar");
+		showToolbarItem = new CheckMenuItem(text("menu.theme.showToolbar"));
 		showToolbarItem.setSelected(true);
 		themeMenu.getItems().addAll(lightItem, darkItem, new SeparatorMenuItem(), showToolbarItem);
 
-		Menu helpMenu = new Menu("Help");
-		aboutItem = new MenuItem("About");
+		Menu helpMenu = new Menu(text("menu.help"));
+		aboutItem = new MenuItem(text("menu.help.about"));
 		helpMenu.getItems().add(aboutItem);
 
 		menuBar = new MenuBar(fileMenu, modeMenu, languageMenu, lookMenu, themeMenu, helpMenu);
@@ -390,14 +430,14 @@ public class DeliverAidView {
 
 	/** Builds the toolbar with the Setup and Dispatch buttons. */
 	private void buildToolBar() {
-		setupButton = new Button("Setup");
-		dispatchButton = new Button("Dispatch");
+		setupButton = new Button(text("mode.setup"));
+		dispatchButton = new Button(text("mode.dispatch"));
 		toolBar = new ToolBar(setupButton, dispatchButton);
 	}
 
 	/** Builds the status bar and places it at the bottom of the window. */
 	private void buildStatusBar() {
-		statusLabel = new Label("Ready");
+		statusLabel = new Label(text("status.ready"));
 		HBox statusBar = new HBox(statusLabel);
 		statusBar.setPadding(new Insets(4, 8, 4, 8));
 		root.setBottom(statusBar);
@@ -406,24 +446,24 @@ public class DeliverAidView {
 	/** Builds the Welcome, Setup and Dispatch screens. */
 	private void buildPanes() {
 		// Welcome screen
-		Label title = new Label("DeliverAid");
+		Label title = new Label(text("app.title"));
 		title.getStyleClass().add("title");
-		Label subtitle = new Label("Choose a mode to begin");
+		Label subtitle = new Label(text("welcome.subtitle"));
 
-		welcomeSetupButton = new Button("Setup");
+		welcomeSetupButton = new Button(text("mode.setup"));
 		welcomeSetupButton.setPrefWidth(200);
-		welcomeDispatchButton = new Button("Dispatch");
+		welcomeDispatchButton = new Button(text("mode.dispatch"));
 		welcomeDispatchButton.setPrefWidth(200);
 
 		welcomePane = new VBox(20, title, subtitle, welcomeSetupButton, welcomeDispatchButton);
 		welcomePane.setAlignment(Pos.CENTER);
 
 		// Setup screen
-		jobsTab = new Tab("Jobs", buildJobsTab());
+		jobsTab = new Tab(text("tab.jobs"), buildJobsTab());
 		setupPane = new TabPane(
-				new Tab("Clients", buildClientsTab()),
-				new Tab("Locations", buildLocationsTab()),
-				new Tab("Drivers", buildDriversTab()),
+				new Tab(text("tab.clients"), buildClientsTab()),
+				new Tab(text("tab.locations"), buildLocationsTab()),
+				new Tab(text("tab.drivers"), buildDriversTab()),
 				jobsTab);
 		setupPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
@@ -441,9 +481,9 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildClientsTab() {
 		clientTable = new TableView<>();
-		clientTable.getColumns().addAll(column("Name", "name"), column("Type", "type"),
-				column("Phone", "phone"));
-		setUpTable(clientTable, "No clients yet");
+		clientTable.getColumns().addAll(column(text("col.name"), "name"), column(text("col.type"), "type"),
+				column(text("col.phone"), "phone"));
+		setUpTable(clientTable, text("placeholder.clients"));
 
 		clientProgress = new ProgressBar(0);
 		clientNameField = new TextField();
@@ -453,13 +493,13 @@ public class DeliverAidView {
 		clientPhoneField = new TextField();
 
 		GridPane form = newFormGrid();
-		addRow(form, 0, "Name:", clientNameField);
-		addRow(form, 1, "Type:", clientTypeBox);
-		addRow(form, 2, "Phone:", clientPhoneField);
+		addRow(form, 0, text("field.name"), clientNameField);
+		addRow(form, 1, text("field.type"), clientTypeBox);
+		addRow(form, 2, text("field.phone"), clientPhoneField);
 
-		clientSaveButton = new Button("Save");
-		clientDeleteButton = new Button("Delete");
-		clientClearButton = new Button("Clear");
+		clientSaveButton = new Button(text("button.save"));
+		clientDeleteButton = new Button(text("button.delete"));
+		clientClearButton = new Button(text("button.clear"));
 
 		trackCompleteness(clientProgress, clientNameField, clientTypeBox, clientPhoneField);
 
@@ -476,35 +516,35 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildLocationsTab() {
 		locationTable = new TableView<>();
-		locationTable.getColumns().addAll(column("Label", "label"), column("Address", "address"),
-				column("Postal code", "postalCode"));
-		setUpTable(locationTable, "No locations yet");
+		locationTable.getColumns().addAll(column(text("col.label"), "label"),
+				column(text("col.address"), "address"), column(text("col.postalCode"), "postalCode"));
+		setUpTable(locationTable, text("placeholder.locations"));
 
 		locationProgress = new ProgressBar(0);
 		locationClientBox = new ComboBox<>();
 		locationClientBox.setMaxWidth(Double.MAX_VALUE);
-		locationClientBox.setPromptText("Choose a client");
+		locationClientBox.setPromptText(text("prompt.chooseClient"));
 		locationLabelField = new TextField();
-		locationLabelField.setPromptText("e.g. Main lab");
+		locationLabelField.setPromptText(text("prompt.locationLabel"));
 		locationAddressField = new TextField();
 		locationPostalField = new TextField();
-		locationPostalField.setPromptText("e.g. K1A 0B1");
+		locationPostalField.setPromptText(text("prompt.postalCode"));
 		locationLatField = new TextField();
-		locationLatField.setPromptText("e.g. 45.4215");
+		locationLatField.setPromptText(text("prompt.latitude"));
 		locationLonField = new TextField();
-		locationLonField.setPromptText("e.g. -75.6972");
+		locationLonField.setPromptText(text("prompt.longitude"));
 
 		GridPane form = newFormGrid();
-		addRow(form, 0, "Client:", locationClientBox);
-		addRow(form, 1, "Label:", locationLabelField);
-		addRow(form, 2, "Address:", locationAddressField);
-		addRow(form, 3, "Postal code:", locationPostalField);
-		addRow(form, 4, "Latitude:", locationLatField);
-		addRow(form, 5, "Longitude:", locationLonField);
+		addRow(form, 0, text("field.client"), locationClientBox);
+		addRow(form, 1, text("field.label"), locationLabelField);
+		addRow(form, 2, text("field.address"), locationAddressField);
+		addRow(form, 3, text("field.postalCode"), locationPostalField);
+		addRow(form, 4, text("field.latitude"), locationLatField);
+		addRow(form, 5, text("field.longitude"), locationLonField);
 
-		locationSaveButton = new Button("Save");
-		locationDeleteButton = new Button("Delete");
-		locationClearButton = new Button("Clear");
+		locationSaveButton = new Button(text("button.save"));
+		locationDeleteButton = new Button(text("button.delete"));
+		locationClearButton = new Button(text("button.clear"));
 
 		trackCompleteness(locationProgress, locationClientBox, locationLabelField, locationAddressField,
 				locationPostalField, locationLatField, locationLonField);
@@ -521,8 +561,9 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildDriversTab() {
 		driverTable = new TableView<>();
-		driverTable.getColumns().addAll(column("ID", "id"), column("Name", "name"), column("Active", "active"));
-		setUpTable(driverTable, "No drivers yet");
+		driverTable.getColumns().addAll(column(text("col.id"), "id"), column(text("col.name"), "name"),
+				column(text("col.active"), "active"));
+		setUpTable(driverTable, text("placeholder.drivers"));
 
 		driverProgress = new ProgressBar(0);
 		driverNameField = new TextField();
@@ -531,13 +572,13 @@ public class DeliverAidView {
 		driverActiveBox.setSelected(true);
 
 		GridPane form = newFormGrid();
-		addRow(form, 0, "Name:", driverNameField);
-		addRow(form, 1, "PIN:", driverPinField);
-		addRow(form, 2, "Active:", driverActiveBox);
+		addRow(form, 0, text("field.name"), driverNameField);
+		addRow(form, 1, text("field.pin"), driverPinField);
+		addRow(form, 2, text("field.active"), driverActiveBox);
 
-		driverSaveButton = new Button("Save");
-		driverDeleteButton = new Button("Delete");
-		driverClearButton = new Button("Clear");
+		driverSaveButton = new Button(text("button.save"));
+		driverDeleteButton = new Button(text("button.delete"));
+		driverClearButton = new Button(text("button.clear"));
 
 		trackCompleteness(driverProgress, driverNameField, driverPinField);
 
@@ -553,29 +594,29 @@ public class DeliverAidView {
 	@SuppressWarnings("unchecked")
 	private Node buildJobsTab() {
 		jobTable = new TableView<>();
-		jobTable.getColumns().addAll(column("ID", "id"), column("Pickup by", "pickupBy"),
-				column("Drop-off by", "dropoffBy"), column("Status", "status"));
-		setUpTable(jobTable, "No jobs yet");
+		jobTable.getColumns().addAll(column(text("col.id"), "id"), column(text("col.pickupBy"), "pickupBy"),
+				column(text("col.dropoffBy"), "dropoffBy"), column(text("col.status"), "status"));
+		setUpTable(jobTable, text("placeholder.jobs"));
 
 		jobProgress = new ProgressBar(0);
 
 		jobClientBox = new ComboBox<>();
 		jobClientBox.setMaxWidth(Double.MAX_VALUE);
-		jobClientBox.setPromptText("Choose a client");
+		jobClientBox.setPromptText(text("prompt.chooseClient"));
 		jobPickupBox = new ComboBox<>();
 		jobPickupBox.setMaxWidth(Double.MAX_VALUE);
-		jobPickupBox.setPromptText("Choose a location");
+		jobPickupBox.setPromptText(text("prompt.chooseLocation"));
 		jobDropoffBox = new ComboBox<>();
 		jobDropoffBox.setMaxWidth(Double.MAX_VALUE);
-		jobDropoffBox.setPromptText("Choose a location");
+		jobDropoffBox.setPromptText(text("prompt.chooseLocation"));
 
 		jobPickupDate = new DatePicker();
 		jobPickupTime = new TextField();
-		jobPickupTime.setPromptText("HH:mm");
+		jobPickupTime.setPromptText(text("prompt.time"));
 		jobPickupTime.setPrefColumnCount(5);
 		jobDropoffDate = new DatePicker();
 		jobDropoffTime = new TextField();
-		jobDropoffTime.setPromptText("HH:mm");
+		jobDropoffTime.setPromptText(text("prompt.time"));
 		jobDropoffTime.setPrefColumnCount(5);
 
 		jobTempMinSpinner = new Spinner<>(-30, 30, 2);
@@ -586,18 +627,18 @@ public class DeliverAidView {
 		jobTdgExpiry = new DatePicker();
 
 		GridPane form = newFormGrid();
-		addRow(form, 0, "Client:", jobClientBox);
-		addRow(form, 1, "Pickup location:", jobPickupBox);
-		addRow(form, 2, "Drop-off location:", jobDropoffBox);
-		addRow(form, 3, "Pickup by:", new HBox(8, jobPickupDate, jobPickupTime));
-		addRow(form, 4, "Drop-off by:", new HBox(8, jobDropoffDate, jobDropoffTime));
-		addRow(form, 5, "Temp min (C):", jobTempMinSpinner);
-		addRow(form, 6, "Temp max (C):", jobTempMaxSpinner);
-		addRow(form, 7, "TDG expiry:", jobTdgExpiry);
+		addRow(form, 0, text("field.client"), jobClientBox);
+		addRow(form, 1, text("field.pickupLocation"), jobPickupBox);
+		addRow(form, 2, text("field.dropoffLocation"), jobDropoffBox);
+		addRow(form, 3, text("field.pickupBy"), new HBox(8, jobPickupDate, jobPickupTime));
+		addRow(form, 4, text("field.dropoffBy"), new HBox(8, jobDropoffDate, jobDropoffTime));
+		addRow(form, 5, text("field.tempMin"), jobTempMinSpinner);
+		addRow(form, 6, text("field.tempMax"), jobTempMaxSpinner);
+		addRow(form, 7, text("field.tdgExpiry"), jobTdgExpiry);
 
-		jobSaveButton = new Button("Save");
-		jobDeleteButton = new Button("Delete");
-		jobClearButton = new Button("Clear");
+		jobSaveButton = new Button(text("button.save"));
+		jobDeleteButton = new Button(text("button.delete"));
+		jobClearButton = new Button(text("button.clear"));
 
 		trackCompleteness(jobProgress, jobClientBox, jobPickupBox, jobDropoffBox, jobPickupDate,
 				jobPickupTime, jobDropoffDate, jobDropoffTime);
@@ -619,12 +660,12 @@ public class DeliverAidView {
 	private BorderPane buildDispatchPane() {
 		// ---- Left: job queue ----
 		dispatchJobTable = new TableView<>();
-		dispatchJobTable.getColumns().addAll(column("Job", "id"), column("Status", "status"),
-				column("Pickup by", "pickupBy"));
-		setUpTable(dispatchJobTable, "No open jobs");
+		dispatchJobTable.getColumns().addAll(column(text("col.job"), "id"), column(text("col.status"), "status"),
+				column(text("col.pickupBy"), "pickupBy"));
+		setUpTable(dispatchJobTable, text("placeholder.openJobs"));
 		VBox.setVgrow(dispatchJobTable, Priority.ALWAYS);
 
-		VBox left = new VBox(8, heading("Job queue"), dispatchJobTable);
+		VBox left = new VBox(8, heading(text("heading.jobQueue")), dispatchJobTable);
 		left.setPadding(new Insets(10));
 		left.setPrefWidth(420);
 
@@ -637,44 +678,45 @@ public class DeliverAidView {
 		detailDriverLabel = new Label("-");
 
 		GridPane details = newFormGrid();
-		addRow(details, 0, "Client:", detailClientLabel);
-		addRow(details, 1, "Pickup:", detailPickupLabel);
-		addRow(details, 2, "Drop-off:", detailDropoffLabel);
-		addRow(details, 3, "Temp range:", detailTempRangeLabel);
-		addRow(details, 4, "Last reading:", detailLastReadingLabel);
-		addRow(details, 5, "Driver:", detailDriverLabel);
+		addRow(details, 0, text("field.client"), detailClientLabel);
+		addRow(details, 1, text("field.pickup"), detailPickupLabel);
+		addRow(details, 2, text("field.dropoff"), detailDropoffLabel);
+		addRow(details, 3, text("field.tempRange"), detailTempRangeLabel);
+		addRow(details, 4, text("field.lastReading"), detailLastReadingLabel);
+		addRow(details, 5, text("field.driver"), detailDriverLabel);
 
 		assignDriverBox = new ComboBox<>();
-		assignDriverBox.setPromptText("Choose a driver");
+		assignDriverBox.setPromptText(text("prompt.chooseDriver"));
 		assignDriverBox.setMaxWidth(Double.MAX_VALUE);
 		HBox.setHgrow(assignDriverBox, Priority.ALWAYS);
-		assignButton = new Button("Assign");
+		assignButton = new Button(text("button.assign"));
 		HBox assignRow = new HBox(8, assignDriverBox, assignButton);
 
 		custodyList = new ListView<>();
-		custodyList.setPlaceholder(new Label("Select a job to see its custody trail"));
+		custodyList.setPlaceholder(new Label(text("placeholder.custody")));
 		VBox.setVgrow(custodyList, Priority.ALWAYS);
 
-		VBox centre = new VBox(10, heading("Job details"), details, heading("Assign driver"), assignRow,
-				heading("Custody trail"), custodyList);
+		VBox centre = new VBox(10, heading(text("heading.jobDetails")), details,
+				heading(text("heading.assignDriver")), assignRow, heading(text("heading.custody")), custodyList);
 		centre.setPadding(new Insets(10));
 
 		// ---- Right: helper buttons ----
-		autoOrderButton = new Button("Auto-order stops");
-		suggestDriverButton = new Button("Suggest driver");
-		flagAtRiskButton = new Button("Flag at-risk");
+		autoOrderButton = new Button(text("button.autoOrder"));
+		suggestDriverButton = new Button(text("button.suggestDriver"));
+		flagAtRiskButton = new Button(text("button.flagAtRisk"));
 		autoOrderButton.setMaxWidth(Double.MAX_VALUE);
 		suggestDriverButton.setMaxWidth(Double.MAX_VALUE);
 		flagAtRiskButton.setMaxWidth(Double.MAX_VALUE);
 
-		VBox right = new VBox(8, heading("Helpers"), autoOrderButton, suggestDriverButton, flagAtRiskButton);
+		VBox right = new VBox(8, heading(text("heading.helpers")), autoOrderButton, suggestDriverButton,
+				flagAtRiskButton);
 		right.setPadding(new Insets(10));
 		right.setPrefWidth(180);
 
 		// ---- Bottom: status buttons and alert ----
-		pickedUpButton = new Button("Picked up");
-		deliveredButton = new Button("Delivered");
-		exceptionButton = new Button("Report exception");
+		pickedUpButton = new Button(text("button.pickedUp"));
+		deliveredButton = new Button(text("button.delivered"));
+		exceptionButton = new Button(text("button.reportException"));
 
 		alertLabel = new Label("");
 		alertLabel.getStyleClass().add("alert-label");
@@ -778,7 +820,7 @@ public class DeliverAidView {
 	private AnchorPane buildFormPanel(ProgressBar progress, GridPane form, Button... buttons) {
 		progress.setMaxWidth(Double.MAX_VALUE);
 		HBox buttonRow = new HBox(10, buttons);
-		VBox box = new VBox(12, new Label("Completeness"), progress, form, buttonRow);
+		VBox box = new VBox(12, new Label(text("form.completeness")), progress, form, buttonRow);
 
 		AnchorPane panel = new AnchorPane(box);
 		AnchorPane.setTopAnchor(box, 10.0);
@@ -850,19 +892,35 @@ public class DeliverAidView {
 	/** Shows the Welcome screen. */
 	public void showWelcome() {
 		root.setCenter(welcomePane);
-		statusLabel.setText("Ready");
+		statusLabel.setText(text("status.ready"));
+		currentScreen = Screen.WELCOME;
 	}
 
 	/** Shows the Setup screen. */
 	public void showSetup() {
 		root.setCenter(setupPane);
-		statusLabel.setText("Setup mode");
+		statusLabel.setText(text("status.setup"));
+		currentScreen = Screen.SETUP;
 	}
 
 	/** Shows the Dispatch screen. */
 	public void showDispatch() {
 		root.setCenter(dispatchPane);
-		statusLabel.setText("Dispatch mode");
+		statusLabel.setText(text("status.dispatch"));
+		currentScreen = Screen.DISPATCH;
+	}
+
+	/**
+	 * Shows the given screen.
+	 *
+	 * @param screen the screen to show
+	 */
+	public void show(Screen screen) {
+		switch (screen) {
+		case SETUP -> showSetup();
+		case DISPATCH -> showDispatch();
+		default -> showWelcome();
+		}
 	}
 
 	/** Shows the Setup screen on the Jobs tab, ready for a new job. */
@@ -891,6 +949,15 @@ public class DeliverAidView {
 	 */
 	public BorderPane getRoot() {
 		return root;
+	}
+
+	/**
+	 * Returns the screen currently shown.
+	 *
+	 * @return the current screen
+	 */
+	public Screen getCurrentScreen() {
+		return currentScreen;
 	}
 
 	public MenuItem getNewJobItem() {
