@@ -6,6 +6,8 @@
 
 package deliveraid.app;
 
+import java.io.IOException;
+import java.net.URL;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
@@ -14,6 +16,7 @@ import deliveraid.model.CustodyEvent;
 import deliveraid.model.Driver;
 import deliveraid.model.Job;
 import deliveraid.model.Location;
+import javafx.fxml.FXMLLoader;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -566,15 +569,11 @@ public class DeliverAidView {
 		setUpTable(driverTable, text("placeholder.drivers"));
 
 		driverProgress = new ProgressBar(0);
-		driverNameField = new TextField();
-		driverPinField = new PasswordField();
-		driverActiveBox = new CheckBox();
-		driverActiveBox.setSelected(true);
 
-		GridPane form = newFormGrid();
-		addRow(form, 0, text("field.name"), driverNameField);
-		addRow(form, 1, text("field.pin"), driverPinField);
-		addRow(form, 2, text("field.active"), driverActiveBox);
+		GridPane form = loadDriversForm();
+		if (form == null) {
+			form = buildDriversForm();
+		}
 
 		driverSaveButton = new Button(text("button.save"));
 		driverDeleteButton = new Button(text("button.delete"));
@@ -584,6 +583,55 @@ public class DeliverAidView {
 
 		return tableAndForm(driverTable,
 				buildFormPanel(driverProgress, form, driverSaveButton, driverDeleteButton, driverClearButton));
+	}
+
+	/**
+	 * Loads the Drivers form from drivers_form.fxml and picks out its input
+	 * controls by their fx:id. Labels in the FXML use %key references, which the
+	 * loader fills in from the bundle.
+	 *
+	 * @return the loaded form, or null if the file is missing or invalid
+	 */
+	private GridPane loadDriversForm() {
+		URL url = getClass().getResource("/drivers_form.fxml");
+		if (url == null) {
+			System.err.println("drivers_form.fxml not found; building the Drivers form in code.");
+			return null;
+		}
+		FXMLLoader loader = new FXMLLoader(url, bundle);
+		try {
+			GridPane form = loader.load();
+			driverNameField = (TextField) loader.getNamespace().get("driverNameField");
+			driverPinField = (PasswordField) loader.getNamespace().get("driverPinField");
+			driverActiveBox = (CheckBox) loader.getNamespace().get("driverActiveBox");
+			if (driverNameField == null || driverPinField == null || driverActiveBox == null) {
+				System.err.println("drivers_form.fxml is missing a control; building the Drivers form in code.");
+				return null;
+			}
+			return form;
+		} catch (IOException | ClassCastException e) {
+			System.err.println("Could not load drivers_form.fxml: " + e.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * Builds the Drivers form in code. Used when drivers_form.fxml cannot be
+	 * loaded.
+	 *
+	 * @return the form grid
+	 */
+	private GridPane buildDriversForm() {
+		driverNameField = new TextField();
+		driverPinField = new PasswordField();
+		driverActiveBox = new CheckBox();
+		driverActiveBox.setSelected(true);
+
+		GridPane form = newFormGrid();
+		addRow(form, 0, text("field.name"), driverNameField);
+		addRow(form, 1, text("field.pin"), driverPinField);
+		addRow(form, 2, text("field.active"), driverActiveBox);
+		return form;
 	}
 
 	/**

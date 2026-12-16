@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- DeliverAid: Drivers form. Labels use %key references to the messages bundle. -->
+
+<?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+
+<GridPane xmlns="http://javafx.com/javafx" xmlns:fx="http://javafx.com/fxml" hgap="10" vgap="8">
+
+    <columnConstraints>
+        <ColumnConstraints minWidth="130" prefWidth="130" maxWidth="130" halignment="RIGHT" />
+        <ColumnConstraints hgrow="ALWAYS" />
+    </columnConstraints>
+
+    <Label text="%field.name" GridPane.columnIndex="0" GridPane.rowIndex="0" />
+    <TextField fx:id="driverNameField" GridPane.columnIndex="1" GridPane.rowIndex="0" />
+
+    <Label text="%field.pin" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+    <PasswordField fx:id="driverPinField" GridPane.columnIndex="1" GridPane.rowIndex="1" />
+
+    <Label text="%field.active" GridPane.columnIndex="0" GridPane.rowIndex="2" />
+    <CheckBox fx:id="driverActiveBox" selected="true" GridPane.columnIndex="1" GridPane.rowIndex="2" />
+
+</GridPane>
