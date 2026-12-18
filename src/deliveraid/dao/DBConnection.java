@@ -81,6 +81,11 @@ public final class DBConnection {
 	/**
 	 * Opens a connection with foreign keys enforced. The caller closes it,
 	 * normally with try-with-resources.
+	 * <p>
+	 * Several threads may write at once (the console, the telemetry writer and
+	 * each connected driver), each on its own connection. SQLite lets only one
+	 * write at a time, so a connection that finds the database busy waits up to
+	 * five seconds for its turn instead of failing at once.
 	 *
 	 * @return an open connection
 	 * @throws SQLException if the connection fails
@@ -89,6 +94,7 @@ public final class DBConnection {
 		Connection connection = DriverManager.getConnection(url);
 		try (Statement s = connection.createStatement()) {
 			s.execute("PRAGMA foreign_keys = ON");
+			s.execute("PRAGMA busy_timeout = 5000");
 		}
 		return connection;
 	}
