@@ -5,7 +5,9 @@
  */
 package deliveraid.app;
 
+import java.io.File;
 import java.net.URL;
+import java.text.MessageFormat;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,8 +19,13 @@ import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import deliveraid.dao.DriverScore;
+import deliveraid.dao.Transition;
 import deliveraid.model.Client;
 import deliveraid.model.DeliverAidException;
 import deliveraid.model.Driver;
@@ -26,19 +33,25 @@ import deliveraid.model.Job;
 import deliveraid.model.JobStatus;
 import deliveraid.model.Location;
 import deliveraid.model.RoutePlanner;
+import deliveraid.model.TempReading;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.concurrent.Task;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextInputDialog;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
 /**
  * The console's controller and the single entry point for every user action
  * (Facade). It builds the view, binds it to the model's lists, and turns clicks
- * into model calls. It also keeps the language, look and theme choices, and
- * rebuilds the view when the language changes.
+ * into model calls. Every database call runs as a {@link Task} on a single
+ * background thread, so the window never freezes and database calls never
+ * overlap; the result is applied to the lists back on the JavaFX thread. It also
+ * keeps the language, look and theme choices, saves them on exit, and rebuilds
+ * the view when the language changes.
  *
  * @author James Lee
  */
@@ -65,6 +78,20 @@ public class DeliverAidController {
 	/** The data and rules. */
 	private final DeliverAidModel model;
 
+	/** Display choices, loaded at start and saved on exit. */
+	private final AppSettings settings;
+
+	/**
+	 * Runs database tasks one at a time on a background thread named "database".
+	 * It is a daemon thread, so it never keeps the app running after the window
+	 * closes.
+	 */
+	private final ExecutorService database = Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "database");
+		t.setDaemon(true);
+		return t;
+	});
+
 	/** The main window. */
 	private Stage stage;
 
@@ -75,16 +102,16 @@ public class DeliverAidController {
 	private DeliverAidView view;
 
 	/** Current language. */
-	private Locale locale = Locale.ENGLISH;
+	private Locale locale;
 
 	/** True when the dark theme is on. */
-	private boolean dark = false;
+	private boolean dark;
 
 	/** True when the Caspian look is on. */
-	private boolean caspian = false;
+	private boolean caspian;
 
 	/** True when the toolbar is shown. */
-	private boolean toolBarVisible = true;
+	private boolean toolBarVisible;
 
 	/**
 	 * Creates the controller for a model.
@@ -93,17 +120,26 @@ public class DeliverAidController {
 	 */
 	public DeliverAidController(DeliverAidModel model) {
 		this.model = model;
+		this.settings = AppSettings.load(AppSettings.FILE);
+		this.locale = Locale.forLanguageTag(settings.getLanguage());
+		this.dark = settings.isDark();
+		this.caspian = settings.isCaspian();
+		this.toolBarVisible = settings.isToolBarVisible();
 	}
 
 	/**
-	 * Builds the view, puts it in the window and shows the window.
+	 * Builds the view, shows the window, then loads the data from the database in
+	 * the background.
 	 *
 	 * @param stage the main window
 	 */
 	public void start(Stage stage) {
 		this.stage = stage;
+		if (caspian) {
+			Application.setUserAgentStylesheet(Application.STYLESHEET_CASPIAN);
+		}
 		view = buildView();
-		scene = new Scene(view.getRoot(), 1100, 700);
+		scene = new Scene(view.getRoot(), settings.getWidth(), settings.getHeight());
 		applyTheme();
 		view.prepareScreens();
 
@@ -114,6 +150,12 @@ public class DeliverAidController {
 			confirmExit();
 		});
 		stage.show();
+
+		view.setStatus(view.text("msg.loading"));
+		inBackground(model::loadAll, snapshot -> {
+			model.apply(snapshot);
+			view.setStatus(view.text("status.ready"));
+		});
 	}
 
 	// ======================= View setup ======================= //
@@ -169,6 +211,7 @@ public class DeliverAidController {
 		v.getWelcomeDispatchButton().setOnAction(e -> v.showDispatch());
 
 		v.getNewJobItem().setOnAction(e -> newJob());
+		v.getExportItem().setOnAction(e -> exportReport());
 		v.getExitItem().setOnAction(e -> confirmExit());
 
 		v.getEnglishItem().setOnAction(e -> switchLanguage(Locale.ENGLISH));
@@ -179,6 +222,7 @@ public class DeliverAidController {
 		v.getDarkItem().setOnAction(e -> switchTheme(true));
 		v.getShowToolbarItem().setOnAction(e -> {
 			toolBarVisible = v.getShowToolbarItem().isSelected();
+			settings.setToolBarVisible(toolBarVisible);
 			v.setToolBarVisible(toolBarVisible);
 		});
 		v.getAboutItem().setOnAction(e -> showAbout());
@@ -232,6 +276,7 @@ public class DeliverAidController {
 		v.getSuggestDriverButton().setOnAction(e -> suggestDriver());
 		v.getFlagAtRiskButton().setOnAction(e -> flagAtRisk());
 		v.getAutoOrderButton().setOnAction(e -> autoOrderStops());
+		v.getRankingButton().setOnAction(e -> showRanking());
 	}
 
 	// ======================= Clients ======================= //
@@ -252,17 +297,21 @@ public class DeliverAidController {
 		c.setName(view.getClientNameField().getText().trim());
 		c.setType(view.getClientTypeBox().getValue());
 		c.setPhone(view.getClientPhoneField().getText().trim());
-		if (run(() -> model.saveClient(c))) {
+		inBackground(() -> model.storeClient(c), saved -> {
+			model.putClient(saved);
 			clearClientForm();
 			status("msg.saved");
-		}
+		});
 	}
 
 	private void deleteClient() {
 		Client selected = view.getClientTable().getSelectionModel().getSelectedItem();
-		if (selected != null && confirmDelete(selected.toString()) && run(() -> model.deleteClient(selected))) {
-			clearClientForm();
-			status("msg.deleted");
+		if (selected != null && confirmDelete(selected.toString())) {
+			runInBackground(() -> model.removeClient(selected), () -> {
+				model.dropClient(selected.getId());
+				clearClientForm();
+				status("msg.deleted");
+			});
 		}
 	}
 
@@ -304,18 +353,21 @@ public class DeliverAidController {
 		l.setPostalCode(view.getLocationPostalField().getText().trim().toUpperCase());
 		l.setLat(lat);
 		l.setLon(lon);
-		if (run(() -> model.saveLocation(l))) {
+		inBackground(() -> model.storeLocation(l), saved -> {
+			model.putLocation(saved);
 			clearLocationForm();
 			status("msg.saved");
-		}
+		});
 	}
 
 	private void deleteLocation() {
 		Location selected = view.getLocationTable().getSelectionModel().getSelectedItem();
-		if (selected != null && confirmDelete(selected.toString())
-				&& run(() -> model.deleteLocation(selected))) {
-			clearLocationForm();
-			status("msg.deleted");
+		if (selected != null && confirmDelete(selected.toString())) {
+			runInBackground(() -> model.removeLocation(selected), () -> {
+				model.dropLocation(selected.getId());
+				clearLocationForm();
+				status("msg.deleted");
+			});
 		}
 	}
 
@@ -347,17 +399,21 @@ public class DeliverAidController {
 		d.setName(view.getDriverNameField().getText().trim());
 		d.setPin(view.getDriverPinField().getText().trim());
 		d.setActive(view.getDriverActiveBox().isSelected());
-		if (run(() -> model.saveDriver(d))) {
+		inBackground(() -> model.storeDriver(d), saved -> {
+			model.putDriver(saved);
 			clearDriverForm();
 			status("msg.saved");
-		}
+		});
 	}
 
 	private void deleteDriver() {
 		Driver selected = view.getDriverTable().getSelectionModel().getSelectedItem();
-		if (selected != null && confirmDelete(selected.toString()) && run(() -> model.deleteDriver(selected))) {
-			clearDriverForm();
-			status("msg.deleted");
+		if (selected != null && confirmDelete(selected.toString())) {
+			runInBackground(() -> model.removeDriver(selected), () -> {
+				model.dropDriver(selected.getId());
+				clearDriverForm();
+				status("msg.deleted");
+			});
 		}
 	}
 
@@ -409,17 +465,21 @@ public class DeliverAidController {
 		j.setTempMin(view.getJobTempMinSpinner().getValue());
 		j.setTempMax(view.getJobTempMaxSpinner().getValue());
 		j.setTdgExpiry(view.getJobTdgExpiry().getValue());
-		if (run(() -> model.saveJob(j))) {
+		inBackground(() -> model.storeJob(j), saved -> {
+			model.applyTransition(saved);
 			clearJobForm();
 			status("msg.saved");
-		}
+		});
 	}
 
 	private void deleteJob() {
 		Job selected = view.getJobTable().getSelectionModel().getSelectedItem();
-		if (selected != null && confirmDelete(selected.toString()) && run(() -> model.deleteJob(selected))) {
-			clearJobForm();
-			status("msg.deleted");
+		if (selected != null && confirmDelete(selected.toString())) {
+			runInBackground(() -> model.removeJob(selected), () -> {
+				model.dropJob(selected.getId());
+				clearJobForm();
+				status("msg.deleted");
+			});
 		}
 	}
 
@@ -474,6 +534,24 @@ public class DeliverAidController {
 		view.getDetailLastReadingLabel().setText("-");
 		view.getDetailDriverLabel().setText(driver == null ? "-" : driver.getName());
 		view.getCustodyList().setItems(model.getCustody(job.getId()));
+
+		int jobId = job.getId();
+		inBackground(() -> model.loadLatestReading(jobId), reading -> showReading(jobId, reading));
+	}
+
+	/**
+	 * Shows a job's latest temperature reading, if that job is still selected.
+	 *
+	 * @param jobId   the job the reading was loaded for
+	 * @param reading the reading, or null if the job has none
+	 */
+	private void showReading(int jobId, TempReading reading) {
+		Job selected = selectedDispatchJob();
+		if (selected == null || selected.getId() != jobId) {
+			return;
+		}
+		view.getDetailLastReadingLabel().setText(reading == null ? "-"
+				: String.format("%.1f \u00B0C  (%s)", reading.getCelsius(), reading.getTime().format(TIME)));
 	}
 
 	private void assignDriver() {
@@ -487,10 +565,11 @@ public class DeliverAidController {
 			error("err.selectDriver");
 			return;
 		}
-		if (run(() -> model.assign(job.getId(), driver, DeliverAidModel.DISPATCHER))) {
+		inBackground(() -> model.storeAssign(job.getId(), driver), t -> {
+			model.applyTransition(t);
 			reselect(job.getId());
 			status("msg.assigned");
-		}
+		});
 	}
 
 	/**
@@ -505,11 +584,12 @@ public class DeliverAidController {
 			error("err.selectJob");
 			return;
 		}
-		if (run(() -> model.advance(job.getId(), next, DeliverAidModel.DISPATCHER, note))) {
+		inBackground(() -> model.storeAdvance(job.getId(), next, DeliverAidModel.DISPATCHER, note), t -> {
+			model.applyTransition(t);
 			reselect(job.getId());
 			view.getAlertLabel().setText("");
 			status("msg.statusChanged");
-		}
+		});
 	}
 
 	/** Asks for a short note, then marks the selected job as an exception. */
@@ -569,6 +649,40 @@ public class DeliverAidController {
 		alert.showAndWait();
 	}
 
+	/** Shows drivers ranked by on-time deliveries, from the database. */
+	private void showRanking() {
+		inBackground(model::loadRanking, ranking -> {
+			List<String> lines = new ArrayList<>();
+			int rank = 1;
+			for (DriverScore s : ranking) {
+				lines.add(MessageFormat.format(view.text("ranking.line"), rank++, s.name(), s.onTimeDeliveries(),
+						s.totalDeliveries()));
+			}
+			Alert alert = new Alert(Alert.AlertType.INFORMATION);
+			alert.setTitle(view.text("button.ranking"));
+			alert.setHeaderText(view.text("button.ranking"));
+			alert.setContentText(lines.isEmpty() ? view.text("msg.rankingEmpty") : String.join("\n", lines));
+			alert.showAndWait();
+		});
+	}
+
+	/** Asks where to save, then writes every job to a CSV report. */
+	private void exportReport() {
+		FileChooser chooser = new FileChooser();
+		chooser.setTitle(view.text("menu.file.export"));
+		chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv"));
+		chooser.setInitialFileName("deliveraid-report-" + LocalDate.now() + ".csv");
+		File file = chooser.showSaveDialog(stage);
+		if (file == null) {
+			return;
+		}
+		List<String> lines = ReportWriter.lines(model);
+		inBackground(() -> {
+			ReportWriter.write(file.toPath(), lines);
+			return file;
+		}, saved -> view.setStatus(view.text("msg.exported") + " " + saved.getName()));
+	}
+
 	private Job selectedDispatchJob() {
 		return view.getDispatchJobTable().getSelectionModel().getSelectedItem();
 	}
@@ -603,6 +717,7 @@ public class DeliverAidController {
 			return;
 		}
 		locale = newLocale;
+		settings.setLanguage(newLocale.getLanguage());
 		DeliverAidView.Screen screen = view.getCurrentScreen();
 		view = buildView();
 		scene.setRoot(view.getRoot());
@@ -613,11 +728,13 @@ public class DeliverAidController {
 
 	private void switchLook(boolean useCaspian) {
 		caspian = useCaspian;
+		settings.setCaspian(useCaspian);
 		Application.setUserAgentStylesheet(caspian ? Application.STYLESHEET_CASPIAN : Application.STYLESHEET_MODENA);
 	}
 
 	private void switchTheme(boolean useDark) {
 		dark = useDark;
+		settings.setDark(useDark);
 		applyTheme();
 	}
 
@@ -666,25 +783,71 @@ public class DeliverAidController {
 
 	// ======================= Dialogs and messages ======================= //
 
-	/** A model call that may throw DeliverAidException. */
+	/**
+	 * Work that returns a result and may throw.
+	 *
+	 * @param <T> the result type
+	 */
 	@FunctionalInterface
-	private interface ModelAction {
-		void run() throws DeliverAidException;
+	private interface Work<T> {
+		T call() throws Exception;
+	}
+
+	/** Work with no result that may throw. */
+	@FunctionalInterface
+	private interface VoidWork {
+		void run() throws Exception;
 	}
 
 	/**
-	 * Runs a model call and shows its error, if any, in an Alert.
+	 * Runs work on the database thread as a Task. When it succeeds, its result is
+	 * passed to {@code onSuccess} on the JavaFX thread; when it fails, the error
+	 * is shown.
 	 *
-	 * @param action the model call
-	 * @return true if it succeeded
+	 * @param <T>       the result type
+	 * @param work      the database work; must not touch the screen or the lists
+	 * @param onSuccess what to do with the result; may update the screen
 	 */
-	private boolean run(ModelAction action) {
-		try {
-			action.run();
-			return true;
-		} catch (DeliverAidException e) {
-			error(e.getMessage());
-			return false;
+	private <T> void inBackground(Work<T> work, Consumer<T> onSuccess) {
+		Task<T> task = new Task<>() {
+			@Override
+			protected T call() throws Exception {
+				return work.call();
+			}
+		};
+		task.setOnSucceeded(e -> onSuccess.accept(task.getValue()));
+		task.setOnFailed(e -> showFailure(task.getException()));
+		database.execute(task);
+	}
+
+	/**
+	 * Runs work with no result on the database thread, then {@code onSuccess} on
+	 * the JavaFX thread.
+	 *
+	 * @param work      the database work
+	 * @param onSuccess what to do afterwards
+	 */
+	private void runInBackground(VoidWork work, Runnable onSuccess) {
+		Work<Boolean> asWork = () -> {
+			work.run();
+			return Boolean.TRUE;
+		};
+		inBackground(asWork, done -> onSuccess.run());
+	}
+
+	/**
+	 * Shows why background work failed: a rule's message, or a general database
+	 * message with the details printed to the console.
+	 *
+	 * @param ex the exception the work threw
+	 */
+	private void showFailure(Throwable ex) {
+		if (ex instanceof DeliverAidException rule) {
+			error(rule.getMessage());
+		} else {
+			System.err.println("Background task failed: " + ex);
+			ex.printStackTrace();
+			error("err.database");
 		}
 	}
 
@@ -722,6 +885,10 @@ public class DeliverAidController {
 		alert.setHeaderText(null);
 		alert.setContentText(view.text("msg.confirmExit"));
 		if (alert.showAndWait().filter(b -> b == ButtonType.OK).isPresent()) {
+			settings.setWidth(stage.getWidth());
+			settings.setHeight(stage.getHeight());
+			settings.save(AppSettings.FILE);
+			database.shutdown();
 			Platform.exit();
 		}
 	}

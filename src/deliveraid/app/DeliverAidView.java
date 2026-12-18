@@ -94,6 +94,9 @@ public class DeliverAidView {
 	/** File > New job: opens an empty job form. Shortcut Ctrl+N. */
 	private MenuItem newJobItem;
 
+	/** File > Export report: saves all jobs to a CSV file. */
+	private MenuItem exportItem;
+
 	/** File > Exit: closes the application. Shortcut Ctrl+Q. */
 	private MenuItem exitItem;
 
@@ -338,6 +341,9 @@ public class DeliverAidView {
 	/** Helper: highlights jobs at risk of missing their deadline. */
 	private Button flagAtRiskButton;
 
+	/** Helper: ranks drivers by on-time deliveries. */
+	private Button rankingButton;
+
 	/** Marks the selected job as picked up. */
 	private Button pickedUpButton;
 
@@ -386,9 +392,10 @@ public class DeliverAidView {
 		Menu fileMenu = new Menu(text("menu.file"));
 		newJobItem = new MenuItem(text("menu.file.newJob"));
 		newJobItem.setAccelerator(KeyCombination.keyCombination("Shortcut+N"));
+		exportItem = new MenuItem(text("menu.file.export"));
 		exitItem = new MenuItem(text("menu.file.exit"));
 		exitItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"));
-		fileMenu.getItems().addAll(newJobItem, new SeparatorMenuItem(), exitItem);
+		fileMenu.getItems().addAll(newJobItem, exportItem, new SeparatorMenuItem(), exitItem);
 
 		Menu modeMenu = new Menu(text("menu.mode"));
 		setupItem = new MenuItem(text("mode.setup"));
@@ -752,12 +759,14 @@ public class DeliverAidView {
 		autoOrderButton = new Button(text("button.autoOrder"));
 		suggestDriverButton = new Button(text("button.suggestDriver"));
 		flagAtRiskButton = new Button(text("button.flagAtRisk"));
+		rankingButton = new Button(text("button.ranking"));
 		autoOrderButton.setMaxWidth(Double.MAX_VALUE);
 		suggestDriverButton.setMaxWidth(Double.MAX_VALUE);
 		flagAtRiskButton.setMaxWidth(Double.MAX_VALUE);
+		rankingButton.setMaxWidth(Double.MAX_VALUE);
 
 		VBox right = new VBox(8, heading(text("heading.helpers")), autoOrderButton, suggestDriverButton,
-				flagAtRiskButton);
+				flagAtRiskButton, rankingButton);
 		right.setPadding(new Insets(10));
 		right.setPrefWidth(180);
 
@@ -1034,6 +1043,10 @@ public class DeliverAidView {
 
 	public MenuItem getNewJobItem() {
 		return newJobItem;
+	}
+
+	public MenuItem getExportItem() {
+		return exportItem;
 	}
 
 	public MenuItem getExitItem() {
@@ -1324,6 +1337,10 @@ public class DeliverAidView {
 
 	public Button getFlagAtRiskButton() {
 		return flagAtRiskButton;
+	}
+
+	public Button getRankingButton() {
+		return rankingButton;
 	}
 
 	public Button getPickedUpButton() {

@@ -5,6 +5,7 @@
  */
 package deliveraid.app;
 
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -12,8 +13,21 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.ToIntFunction;
 
+import deliveraid.dao.ClientDAO;
+import deliveraid.dao.ClientDAOImpl;
+import deliveraid.dao.CustodyEventDAO;
+import deliveraid.dao.CustodyEventDAOImpl;
+import deliveraid.dao.DriverDAO;
+import deliveraid.dao.DriverDAOImpl;
+import deliveraid.dao.DriverScore;
+import deliveraid.dao.JobDAO;
+import deliveraid.dao.JobDAOImpl;
+import deliveraid.dao.LocationDAO;
+import deliveraid.dao.LocationDAOImpl;
+import deliveraid.dao.TempReadingDAO;
+import deliveraid.dao.TempReadingDAOImpl;
+import deliveraid.dao.Transition;
 import deliveraid.model.Client;
 import deliveraid.model.CustodyEvent;
 import deliveraid.model.DeliverAidException;
@@ -22,13 +36,21 @@ import deliveraid.model.Job;
 import deliveraid.model.JobStatus;
 import deliveraid.model.Location;
 import deliveraid.model.RoutePlanner;
+import deliveraid.model.TempReading;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 
 /**
- * Holds the console's data and enforces its rules. Every list is observable, so
- * tables and drop-downs bound to it refresh themselves when it changes.
+ * Holds the console's data and enforces its rules. Records are stored in the
+ * database through the DAOs; the observable lists mirror the database so tables
+ * and drop-downs bound to them refresh themselves.
+ * <p>
+ * Methods come in two kinds. <b>Database methods</b> ({@code load...},
+ * {@code store...}, {@code remove...}) check the rules, talk to the database and
+ * return what changed; they run on a background thread and never touch the
+ * lists. <b>List methods</b> ({@code apply...}, {@code put...}, {@code drop...})
+ * update the lists with that result; they run on the JavaFX thread.
  * Exception messages are bundle keys, so the controller can show them in the
  * current language.
  *
@@ -39,14 +61,46 @@ public class DeliverAidModel {
 	/** Error code: a form value is missing or invalid. */
 	public static final int INVALID_INPUT = 1;
 
-	/** Error code: the job cannot move to the requested status. */
-	public static final int ILLEGAL_MOVE = 2;
-
 	/** Error code: the record is still used by another record. */
 	public static final int IN_USE = 3;
 
 	/** Name recorded as the actor for actions taken on the console. */
 	public static final String DISPATCHER = "dispatcher";
+
+	/**
+	 * Everything read from the database at start-up.
+	 *
+	 * @param clients   all clients
+	 * @param locations all locations
+	 * @param drivers   all drivers
+	 * @param jobs      all jobs
+	 * @param events    all custody events, oldest first
+	 */
+	public record Snapshot(List<Client> clients, List<Location> locations, List<Driver> drivers, List<Job> jobs,
+			List<CustodyEvent> events) {
+	}
+
+	// --- Data access --- //
+
+	/** Stores clients. */
+	private final ClientDAO clientDao = new ClientDAOImpl();
+
+	/** Stores locations. */
+	private final LocationDAO locationDao = new LocationDAOImpl();
+
+	/** Stores drivers. */
+	private final DriverDAO driverDao = new DriverDAOImpl();
+
+	/** Stores jobs and their status changes. */
+	private final JobDAO jobDao = new JobDAOImpl();
+
+	/** Reads custody events. */
+	private final CustodyEventDAO eventDao = new CustodyEventDAOImpl();
+
+	/** Reads temperature readings. */
+	private final TempReadingDAO readingDao = new TempReadingDAOImpl();
+
+	// --- Lists shown on screen --- //
 
 	/** All clients. */
 	private final ObservableList<Client> clients = FXCollections.observableArrayList();
@@ -68,21 +122,6 @@ public class DeliverAidModel {
 
 	/** Each job's custody events, oldest first, by job ID. */
 	private final Map<Integer, ObservableList<CustodyEvent>> custody = new HashMap<>();
-
-	/** Next ID for a new client. */
-	private int nextClientId = 1;
-
-	/** Next ID for a new location. */
-	private int nextLocationId = 1;
-
-	/** Next ID for a new driver. */
-	private int nextDriverId = 1;
-
-	/** Next ID for a new job; jobs start at 101 so they read as J-101, J-102. */
-	private int nextJobId = 101;
-
-	/** Next ID for a new custody event. */
-	private int nextEventId = 1;
 
 	// ======================= Lists ======================= //
 
@@ -126,7 +165,7 @@ public class DeliverAidModel {
 		return custody.computeIfAbsent(jobId, id -> FXCollections.observableArrayList());
 	}
 
-	// ======================= Lookups ======================= //
+	// ======================= Lookups (JavaFX thread) ======================= //
 
 	/**
 	 * @param id client ID
@@ -163,182 +202,293 @@ public class DeliverAidModel {
 		return jobs.stream().filter(j -> j.getId() == id).findFirst().orElse(null);
 	}
 
-	// ======================= Save and delete ======================= //
+	// ======================= Start-up ======================= //
 
 	/**
-	 * Adds a client (ID 0) or replaces the client with the same ID.
+	 * Reads every record from the database. If the database is empty, sample data
+	 * is stored first. Background thread.
 	 *
-	 * @param client the client to save
+	 * @return everything read
+	 * @throws SQLException if the database fails
+	 */
+	public Snapshot loadAll() throws SQLException {
+		if (clientDao.findAll().isEmpty() && driverDao.findAll().isEmpty()) {
+			storeSampleData();
+		}
+		return new Snapshot(clientDao.findAll(), locationDao.findAll(), driverDao.findAll(), jobDao.findAll(),
+				eventDao.findAll());
+	}
+
+	/**
+	 * Fills the lists from a snapshot. JavaFX thread.
+	 *
+	 * @param s what was read from the database
+	 */
+	public void apply(Snapshot s) {
+		clients.setAll(s.clients());
+		locations.setAll(s.locations());
+		drivers.setAll(s.drivers());
+		jobs.setAll(s.jobs());
+		custody.clear();
+		for (CustodyEvent e : s.events()) {
+			getCustody(e.getJobId()).add(e);
+		}
+	}
+
+	// ======================= Clients ======================= //
+
+	/**
+	 * Checks and stores a client: inserts it if its ID is 0, otherwise updates it.
+	 * Background thread.
+	 *
+	 * @param c the client
+	 * @return the stored client, with its ID
 	 * @throws DeliverAidException if the name or type is missing
+	 * @throws SQLException        if the database fails
 	 */
-	public void saveClient(Client client) throws DeliverAidException {
-		require(!isBlank(client.getName()) && !isBlank(client.getType()), "err.required");
-		save(clients, client, Client::getId, () -> client.setId(nextClientId++));
+	public Client storeClient(Client c) throws DeliverAidException, SQLException {
+		require(!isBlank(c.getName()) && !isBlank(c.getType()), "err.required");
+		if (c.getId() == 0) {
+			return clientDao.insert(c);
+		}
+		clientDao.update(c);
+		return c;
 	}
 
 	/**
-	 * Deletes a client that has no locations or jobs.
+	 * Deletes a client that has no locations or jobs. Background thread.
 	 *
-	 * @param client the client to delete
+	 * @param c the client
 	 * @throws DeliverAidException if a location or job still uses it
+	 * @throws SQLException        if the database fails
 	 */
-	public void deleteClient(Client client) throws DeliverAidException {
-		boolean used = locations.stream().anyMatch(l -> l.getClientId() == client.getId())
-				|| jobs.stream().anyMatch(j -> j.getClientId() == client.getId());
-		if (used) {
+	public void removeClient(Client c) throws DeliverAidException, SQLException {
+		if (locationDao.countForClient(c.getId()) > 0 || jobDao.countForClient(c.getId()) > 0) {
 			throw new DeliverAidException("err.inUse", IN_USE);
 		}
-		clients.removeIf(c -> c.getId() == client.getId());
+		clientDao.delete(c.getId());
 	}
 
+	/** @param c a stored client to add or replace in the list. JavaFX thread. */
+	public void putClient(Client c) {
+		put(clients, c, c.getId(), Client::getId);
+	}
+
+	/** @param id a deleted client to remove from the list. JavaFX thread. */
+	public void dropClient(int id) {
+		clients.removeIf(c -> c.getId() == id);
+	}
+
+	// ======================= Locations ======================= //
+
 	/**
-	 * Adds a location (ID 0) or replaces the location with the same ID.
+	 * Checks and stores a location. Background thread.
 	 *
-	 * @param location the location to save
-	 * @throws DeliverAidException if the client, label or address is missing, or
-	 *                             the coordinates are out of range
+	 * @param l the location
+	 * @return the stored location, with its ID
+	 * @throws DeliverAidException if a field is missing or the coordinates are out
+	 *                             of range
+	 * @throws SQLException        if the database fails
 	 */
-	public void saveLocation(Location location) throws DeliverAidException {
-		require(findClient(location.getClientId()) != null && !isBlank(location.getLabel())
-				&& !isBlank(location.getAddress()), "err.required");
-		require(Math.abs(location.getLat()) <= 90 && Math.abs(location.getLon()) <= 180, "err.coordinates");
-		save(locations, location, Location::getId, () -> location.setId(nextLocationId++));
+	public Location storeLocation(Location l) throws DeliverAidException, SQLException {
+		require(l.getClientId() > 0 && !isBlank(l.getLabel()) && !isBlank(l.getAddress()), "err.required");
+		require(Math.abs(l.getLat()) <= 90 && Math.abs(l.getLon()) <= 180, "err.coordinates");
+		if (l.getId() == 0) {
+			return locationDao.insert(l);
+		}
+		locationDao.update(l);
+		return l;
 	}
 
 	/**
-	 * Deletes a location no job uses.
+	 * Deletes a location no job uses. Background thread.
 	 *
-	 * @param location the location to delete
+	 * @param l the location
 	 * @throws DeliverAidException if a job still uses it
+	 * @throws SQLException        if the database fails
 	 */
-	public void deleteLocation(Location location) throws DeliverAidException {
-		int id = location.getId();
-		if (jobs.stream().anyMatch(j -> j.getPickupLocationId() == id || j.getDropoffLocationId() == id)) {
+	public void removeLocation(Location l) throws DeliverAidException, SQLException {
+		if (jobDao.countForLocation(l.getId()) > 0) {
 			throw new DeliverAidException("err.inUse", IN_USE);
 		}
+		locationDao.delete(l.getId());
+	}
+
+	/** @param l a stored location to add or replace in the list. JavaFX thread. */
+	public void putLocation(Location l) {
+		put(locations, l, l.getId(), Location::getId);
+	}
+
+	/** @param id a deleted location to remove from the list. JavaFX thread. */
+	public void dropLocation(int id) {
 		locations.removeIf(l -> l.getId() == id);
 	}
 
+	// ======================= Drivers ======================= //
+
 	/**
-	 * Adds a driver (ID 0) or replaces the driver with the same ID.
+	 * Checks and stores a driver. Background thread.
 	 *
-	 * @param driver the driver to save
+	 * @param d the driver
+	 * @return the stored driver, with its ID
 	 * @throws DeliverAidException if the name is missing or the PIN is not 4 to 6
 	 *                             digits
+	 * @throws SQLException        if the database fails
 	 */
-	public void saveDriver(Driver driver) throws DeliverAidException {
-		require(!isBlank(driver.getName()), "err.required");
-		require(driver.getPin() != null && driver.getPin().matches("\\d{4,6}"), "err.pin");
-		save(drivers, driver, Driver::getId, () -> driver.setId(nextDriverId++));
+	public Driver storeDriver(Driver d) throws DeliverAidException, SQLException {
+		require(!isBlank(d.getName()), "err.required");
+		require(d.getPin() != null && d.getPin().matches("\\d{4,6}"), "err.pin");
+		if (d.getId() == 0) {
+			return driverDao.insert(d);
+		}
+		driverDao.update(d);
+		return d;
 	}
 
 	/**
-	 * Deletes a driver with no open jobs.
+	 * Deletes a driver with no open jobs. Background thread.
 	 *
-	 * @param driver the driver to delete
+	 * @param d the driver
 	 * @throws DeliverAidException if the driver has an open job
+	 * @throws SQLException        if the database fails, e.g. the driver appears
+	 *                             in a delivered job's history
 	 */
-	public void deleteDriver(Driver driver) throws DeliverAidException {
-		boolean busy = jobs.stream().anyMatch(j -> j.getStatus().isOpen() && j.getDriverId() != null
-				&& j.getDriverId() == driver.getId());
-		if (busy) {
+	public void removeDriver(Driver d) throws DeliverAidException, SQLException {
+		if (jobDao.countOpenForDriver(d.getId()) > 0) {
 			throw new DeliverAidException("err.inUse", IN_USE);
 		}
-		drivers.removeIf(d -> d.getId() == driver.getId());
+		driverDao.delete(d.getId());
 	}
 
+	/** @param d a stored driver to add or replace in the list. JavaFX thread. */
+	public void putDriver(Driver d) {
+		put(drivers, d, d.getId(), Driver::getId);
+	}
+
+	/** @param id a deleted driver to remove from the list. JavaFX thread. */
+	public void dropDriver(int id) {
+		drivers.removeIf(d -> d.getId() == id);
+	}
+
+	// ======================= Jobs ======================= //
+
 	/**
-	 * Adds a job (ID 0, starts as REQUESTED) or updates the job with the same ID.
+	 * Checks and stores a job. A new job is inserted as REQUESTED with its first
+	 * custody event; an existing job has only its editable fields updated.
+	 * Background thread.
 	 *
-	 * @param job the job to save
+	 * @param j the job
+	 * @return the stored job, and its REQUESTED event if it is new (otherwise a
+	 *         null event)
 	 * @throws DeliverAidException if a field is missing, the temperature range or
 	 *                             time window is backwards, or the TDG paperwork
 	 *                             expires before the drop-off
+	 * @throws SQLException        if the database fails
 	 */
-	public void saveJob(Job job) throws DeliverAidException {
-		require(findClient(job.getClientId()) != null && findLocation(job.getPickupLocationId()) != null
-				&& findLocation(job.getDropoffLocationId()) != null && job.getPickupBy() != null
-				&& job.getDropoffBy() != null, "err.required");
-		require(job.getPickupLocationId() != job.getDropoffLocationId(), "err.sameLocation");
-		require(job.getTempMin() < job.getTempMax(), "err.tempRange");
-		require(job.getPickupBy().isBefore(job.getDropoffBy()), "err.window");
-		LocalDate tdg = job.getTdgExpiry();
-		require(tdg == null || !tdg.isBefore(job.getDropoffBy().toLocalDate()), "err.tdgExpired");
+	public Transition storeJob(Job j) throws DeliverAidException, SQLException {
+		require(j.getClientId() > 0 && j.getPickupLocationId() > 0 && j.getDropoffLocationId() > 0
+				&& j.getPickupBy() != null && j.getDropoffBy() != null, "err.required");
+		require(j.getPickupLocationId() != j.getDropoffLocationId(), "err.sameLocation");
+		require(j.getTempMin() < j.getTempMax(), "err.tempRange");
+		require(j.getPickupBy().isBefore(j.getDropoffBy()), "err.window");
+		LocalDate tdg = j.getTdgExpiry();
+		require(tdg == null || !tdg.isBefore(j.getDropoffBy().toLocalDate()), "err.tdgExpired");
 
-		if (job.getId() == 0) {
-			job.setId(nextJobId++);
-			job.setStatus(JobStatus.REQUESTED);
-			jobs.add(job);
-			addEvent(job.getId(), JobStatus.REQUESTED.name(), DISPATCHER, "");
-		} else {
-			Job existing = findJob(job.getId());
-			job.setStatus(existing.getStatus());
-			job.setDriverId(existing.getDriverId());
-			replace(jobs, job, Job::getId);
+		if (j.getId() == 0) {
+			return jobDao.insert(j, DISPATCHER);
 		}
+		return new Transition(jobDao.update(j), null);
 	}
 
 	/**
-	 * Deletes a job that has not been picked up yet, with its custody trail.
+	 * Deletes a job not yet picked up, with its custody trail. Background thread.
 	 *
-	 * @param job the job to delete
+	 * @param j the job
 	 * @throws DeliverAidException if the job is picked up or delivered
+	 * @throws SQLException        if the database fails
 	 */
-	public void deleteJob(Job job) throws DeliverAidException {
-		JobStatus s = job.getStatus();
-		if (s == JobStatus.PICKED_UP || s == JobStatus.DELIVERED) {
+	public void removeJob(Job j) throws DeliverAidException, SQLException {
+		if (j.getStatus() == JobStatus.PICKED_UP || j.getStatus() == JobStatus.DELIVERED) {
 			throw new DeliverAidException("err.inUse", IN_USE);
 		}
-		jobs.removeIf(j -> j.getId() == job.getId());
-		custody.remove(job.getId());
+		jobDao.delete(j.getId());
 	}
 
-	// ======================= Dispatch actions ======================= //
+	/** @param id a deleted job to remove from the list. JavaFX thread. */
+	public void dropJob(int id) {
+		jobs.removeIf(j -> j.getId() == id);
+		custody.remove(id);
+	}
+
+	// ======================= Dispatch ======================= //
 
 	/**
-	 * Assigns a driver to a job. A job already ASSIGNED can be given to another
-	 * driver; otherwise the job must be allowed to move to ASSIGNED.
+	 * Assigns a driver to a job. Background thread.
 	 *
 	 * @param jobId  the job
 	 * @param driver the driver
-	 * @param actor  who made the change
+	 * @return the updated job and its ASSIGNED event
 	 * @throws DeliverAidException if the driver is inactive or the job cannot be
 	 *                             assigned
+	 * @throws SQLException        if the database fails
 	 */
-	public void assign(int jobId, Driver driver, String actor) throws DeliverAidException {
-		Job job = findJob(jobId);
-		require(job != null && driver != null, "err.selectJobAndDriver");
+	public Transition storeAssign(int jobId, Driver driver) throws DeliverAidException, SQLException {
 		require(driver.isActive(), "err.inactiveDriver");
-		if (job.getStatus() != JobStatus.ASSIGNED && !job.getStatus().canMoveTo(JobStatus.ASSIGNED)) {
-			throw new DeliverAidException("err.illegalMove", ILLEGAL_MOVE);
-		}
-		job.setDriverId(driver.getId());
-		job.setStatus(JobStatus.ASSIGNED);
-		replace(jobs, job, Job::getId);
-		addEvent(jobId, JobStatus.ASSIGNED.name(), actor, driver.getName());
+		return jobDao.advance(jobId, JobStatus.ASSIGNED, driver.getId(), DISPATCHER, driver.getName());
 	}
 
 	/**
-	 * Moves a job to a new status and records it in the custody trail.
+	 * Moves a job to a new status. Background thread.
 	 *
 	 * @param jobId the job
 	 * @param next  the new status
 	 * @param actor who made the change
-	 * @param note  optional note, e.g. what the problem was
+	 * @param note  optional note for the custody trail
+	 * @return the updated job and its event
 	 * @throws DeliverAidException if the move is not allowed
+	 * @throws SQLException        if the database fails
 	 */
-	public void advance(int jobId, JobStatus next, String actor, String note) throws DeliverAidException {
-		Job job = findJob(jobId);
-		require(job != null, "err.selectJob");
-		if (!job.getStatus().canMoveTo(next)) {
-			throw new DeliverAidException("err.illegalMove", ILLEGAL_MOVE);
-		}
-		job.setStatus(next);
-		replace(jobs, job, Job::getId);
-		addEvent(jobId, next.name(), actor, note == null ? "" : note);
+	public Transition storeAdvance(int jobId, JobStatus next, String actor, String note)
+			throws DeliverAidException, SQLException {
+		return jobDao.advance(jobId, next, null, actor, note);
 	}
 
-	// ======================= Helpers for the dispatcher ======================= //
+	/**
+	 * Puts a stored job, and its new custody event if any, into the lists.
+	 * JavaFX thread.
+	 *
+	 * @param t the stored job and event
+	 */
+	public void applyTransition(Transition t) {
+		Job job = t.job();
+		put(jobs, job, job.getId(), Job::getId);
+		if (t.event() != null) {
+			getCustody(job.getId()).add(t.event());
+		}
+	}
+
+	/**
+	 * Reads a job's latest temperature reading. Background thread.
+	 *
+	 * @param jobId the job
+	 * @return the reading, or null if it has none
+	 * @throws SQLException if the database fails
+	 */
+	public TempReading loadLatestReading(int jobId) throws SQLException {
+		return readingDao.latestForJob(jobId);
+	}
+
+	/**
+	 * Ranks drivers by on-time deliveries. Background thread.
+	 *
+	 * @return the ranking, best first
+	 * @throws SQLException if the database fails
+	 */
+	public List<DriverScore> loadRanking() throws SQLException {
+		return jobDao.onTimeRanking();
+	}
+
+	// ======================= Helpers (JavaFX thread) ======================= //
 
 	/**
 	 * Suggests the active driver with the fewest open jobs.
@@ -351,8 +501,7 @@ public class DeliverAidModel {
 
 	/**
 	 * Returns open jobs whose next deadline is within the given number of minutes
-	 * (or already past): the pickup time for jobs not yet picked up, the drop-off
-	 * time for jobs in transit.
+	 * (or already past).
 	 *
 	 * @param now     the current time
 	 * @param minutes how far ahead to look
@@ -384,12 +533,6 @@ public class DeliverAidModel {
 		return RoutePlanner.order(driverJobs, this::findLocation);
 	}
 
-	/**
-	 * Counts a driver's jobs that are assigned or in transit.
-	 *
-	 * @param driver the driver
-	 * @return the number of open jobs
-	 */
 	private long openJobCount(Driver driver) {
 		return jobs.stream().filter(j -> j.getDriverId() != null && j.getDriverId() == driver.getId())
 				.filter(j -> j.getStatus() == JobStatus.ASSIGNED || j.getStatus() == JobStatus.PICKED_UP)
@@ -399,44 +542,49 @@ public class DeliverAidModel {
 	// ======================= Sample data ======================= //
 
 	/**
-	 * Fills the model with a few Ottawa clients, locations, drivers and jobs so
-	 * the console can be tried straight away.
+	 * Stores a few Ottawa clients, locations, drivers and jobs in an empty
+	 * database. Background thread.
+	 *
+	 * @throws SQLException if the database fails
 	 */
-	public void loadSampleData() {
+	private void storeSampleData() throws SQLException {
 		try {
-			Client clinic = client("Clinic A", "Clinic", "613-555-0101");
-			Client lab = client("Main lab", "Lab", "613-555-0102");
-			Client pharmacy = client("Rideau Pharmacy", "Pharmacy", "613-555-0103");
+			Client clinic = storeClient(client("Clinic A", "Clinic", "613-555-0101"));
+			Client lab = storeClient(client("Main lab", "Lab", "613-555-0102"));
+			Client pharmacy = storeClient(client("Rideau Pharmacy", "Pharmacy", "613-555-0103"));
 
-			Location clinicDoor = location(clinic, "Clinic A front desk", "123 Main St", "K1S 1A1", 45.4072, -75.6880);
-			Location labDock = location(lab, "Main lab receiving", "45 King Rd", "K1H 8L6", 45.4010, -75.6510);
-			Location pharmacyCounter = location(pharmacy, "Pharmacy counter", "10 Rideau St", "K1N 5W8", 45.4265, -75.6920);
-			Location clinicB = location(clinic, "Clinic A west wing", "200 Main St", "K1S 1B2", 45.4050, -75.6905);
+			Location clinicDoor = storeLocation(location(clinic, "Clinic A front desk", "123 Main St", "K1S 1A1",
+					45.4072, -75.6880));
+			Location labDock = storeLocation(location(lab, "Main lab receiving", "45 King Rd", "K1H 8L6",
+					45.4010, -75.6510));
+			Location pharmacyCounter = storeLocation(location(pharmacy, "Pharmacy counter", "10 Rideau St",
+					"K1N 5W8", 45.4265, -75.6920));
+			Location clinicB = storeLocation(location(clinic, "Clinic A west wing", "200 Main St", "K1S 1B2",
+					45.4050, -75.6905));
 
-			driver("Driver 1", "1111", true);
-			driver("Driver 2", "2222", true);
-			driver("Driver 3", "3333", false);
+			storeDriver(driver("Driver 1", "1111", true));
+			storeDriver(driver("Driver 2", "2222", true));
+			storeDriver(driver("Driver 3", "3333", false));
 
 			LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
-			job(clinic, clinicDoor, labDock, now.plusMinutes(20), now.plusMinutes(90));
-			job(pharmacy, pharmacyCounter, clinicB, now.plusHours(2), now.plusHours(3));
-			job(lab, labDock, clinicDoor, now.plusHours(4), now.plusHours(5));
+			storeJob(job(clinic, clinicDoor, labDock, now.plusMinutes(20), now.plusMinutes(90)));
+			storeJob(job(pharmacy, pharmacyCounter, clinicB, now.plusHours(2), now.plusHours(3)));
+			storeJob(job(lab, labDock, clinicDoor, now.plusHours(4), now.plusHours(5)));
 		} catch (DeliverAidException e) {
 			System.err.println("Sample data rejected: " + e.getMessage());
 		}
 	}
 
-	private Client client(String name, String type, String phone) throws DeliverAidException {
+	private static Client client(String name, String type, String phone) {
 		Client c = new Client();
 		c.setName(name);
 		c.setType(type);
 		c.setPhone(phone);
-		saveClient(c);
 		return c;
 	}
 
-	private Location location(Client client, String label, String address, String postal, double lat,
-			double lon) throws DeliverAidException {
+	private static Location location(Client client, String label, String address, String postal, double lat,
+			double lon) {
 		Location l = new Location();
 		l.setClientId(client.getId());
 		l.setLabel(label);
@@ -444,20 +592,19 @@ public class DeliverAidModel {
 		l.setPostalCode(postal);
 		l.setLat(lat);
 		l.setLon(lon);
-		saveLocation(l);
 		return l;
 	}
 
-	private void driver(String name, String pin, boolean active) throws DeliverAidException {
+	private static Driver driver(String name, String pin, boolean active) {
 		Driver d = new Driver();
 		d.setName(name);
 		d.setPin(pin);
 		d.setActive(active);
-		saveDriver(d);
+		return d;
 	}
 
-	private void job(Client client, Location pickup, Location dropoff, LocalDateTime pickupBy,
-			LocalDateTime dropoffBy) throws DeliverAidException {
+	private static Job job(Client client, Location pickup, Location dropoff, LocalDateTime pickupBy,
+			LocalDateTime dropoffBy) {
 		Job j = new Job();
 		j.setClientId(client.getId());
 		j.setPickupLocationId(pickup.getId());
@@ -466,66 +613,30 @@ public class DeliverAidModel {
 		j.setDropoffBy(dropoffBy);
 		j.setTempMin(2);
 		j.setTempMax(8);
-		saveJob(j);
+		return j;
 	}
 
 	// ======================= Internal ======================= //
 
 	/**
-	 * Adds a new record to a list, or replaces the record with the same ID.
+	 * Adds a record to a list, or replaces the record with the same ID.
+	 * Replacing, rather than changing fields in place, makes the list report a
+	 * change, so bound tables, drop-downs and filtered lists refresh.
 	 *
 	 * @param <T>    record type
 	 * @param list   the list
 	 * @param record the record
-	 * @param id     reads a record's ID
-	 * @param newId  gives a new record its ID
+	 * @param id     the record's ID
+	 * @param idOf   reads a list item's ID
 	 */
-	private <T> void save(ObservableList<T> list, T record, ToIntFunction<T> id, Runnable newId) {
-		if (id.applyAsInt(record) == 0) {
-			newId.run();
-			list.add(record);
-		} else {
-			replace(list, record, id);
-		}
-	}
-
-	/**
-	 * Replaces the record with the same ID. Replacing, rather than changing fields
-	 * in place, makes the list report a change, so bound tables, drop-downs and
-	 * filtered lists refresh.
-	 *
-	 * @param <T>    record type
-	 * @param list   the list
-	 * @param record the new version of the record
-	 * @param id     reads a record's ID
-	 */
-	private <T> void replace(ObservableList<T> list, T record, ToIntFunction<T> id) {
-		int target = id.applyAsInt(record);
+	private <T> void put(ObservableList<T> list, T record, int id, java.util.function.ToIntFunction<T> idOf) {
 		for (int i = 0; i < list.size(); i++) {
-			if (id.applyAsInt(list.get(i)) == target) {
+			if (idOf.applyAsInt(list.get(i)) == id) {
 				list.set(i, record);
 				return;
 			}
 		}
-	}
-
-	/**
-	 * Adds an event to a job's custody trail, stamped with the current time.
-	 *
-	 * @param jobId the job
-	 * @param type  what happened, e.g. "PICKED_UP"
-	 * @param actor who did it
-	 * @param note  extra detail, may be empty
-	 */
-	private void addEvent(int jobId, String type, String actor, String note) {
-		CustodyEvent e = new CustodyEvent();
-		e.setId(nextEventId++);
-		e.setJobId(jobId);
-		e.setType(type);
-		e.setTime(LocalDateTime.now().withNano(0));
-		e.setActor(actor);
-		e.setNote(note);
-		getCustody(jobId).add(e);
+		list.add(record);
 	}
 
 	/**
@@ -541,10 +652,6 @@ public class DeliverAidModel {
 		}
 	}
 
-	/**
-	 * @param s text, may be null
-	 * @return true if the text is null or only spaces
-	 */
 	private static boolean isBlank(String s) {
 		return s == null || s.isBlank();
 	}
