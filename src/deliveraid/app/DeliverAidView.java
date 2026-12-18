@@ -186,7 +186,7 @@ public class DeliverAidView {
 	/** Deletes the selected client. */
 	private Button clientDeleteButton;
 
-	/** Clears the client form. */
+	/** Empties the client form, ready to add a new client. */
 	private Button clientClearButton;
 
 	// --- Locations tab --- //
@@ -221,7 +221,7 @@ public class DeliverAidView {
 	/** Deletes the selected location. */
 	private Button locationDeleteButton;
 
-	/** Clears the location form. */
+	/** Empties the location form, ready to add a new location. */
 	private Button locationClearButton;
 
 	// --- Drivers tab --- //
@@ -247,7 +247,7 @@ public class DeliverAidView {
 	/** Deletes the selected driver. */
 	private Button driverDeleteButton;
 
-	/** Clears the driver form. */
+	/** Empties the driver form, ready to add a new driver. */
 	private Button driverClearButton;
 
 	// --- Jobs tab --- //
@@ -294,7 +294,7 @@ public class DeliverAidView {
 	/** Deletes the selected job. */
 	private Button jobDeleteButton;
 
-	/** Clears the job form. */
+	/** Empties the job form, ready to add a new job. */
 	private Button jobClearButton;
 
 	// --- Dispatch screen --- //
@@ -937,6 +937,21 @@ public class DeliverAidView {
 
 	// ======================= Show screens ======================= //
 
+	/**
+	 * Lays out the Setup and Dispatch screens once, out of sight, so their
+	 * controls are fully built before the user first opens them. Without this,
+	 * JavaFX builds every table, date picker and spinner on first display, which
+	 * causes a short delay. Call once the view's root is in a scene.
+	 */
+	public void prepareScreens() {
+		for (Node pane : new Node[] { setupPane, dispatchPane }) {
+			root.setCenter(pane);
+			root.applyCss();
+			root.layout();
+		}
+		showWelcome();
+	}
+
 	/** Shows the Welcome screen. */
 	public void showWelcome() {
 		root.setCenter(welcomePane);
@@ -969,6 +984,15 @@ public class DeliverAidView {
 		case DISPATCH -> showDispatch();
 		default -> showWelcome();
 		}
+	}
+
+	/**
+	 * Shows a message in the status bar.
+	 *
+	 * @param text the message
+	 */
+	public void setStatus(String text) {
+		statusLabel.setText(text);
 	}
 
 	/** Shows the Setup screen on the Jobs tab, ready for a new job. */
