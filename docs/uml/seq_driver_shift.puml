@@ -1,0 +1,77 @@
+@startuml seq_driver_shift
+title DeliverAid: driver login, live assignment, pickup and temperature alert
+hide footbox
+skinparam sequenceMessageAlign center
+
+actor "Driver" as drv
+participant "DriverClientFrame\n(Swing)" as app
+participant "DriverConnection" as conn
+participant "DispatchServer" as srv
+participant "ClientHandler\n(one per driver)" as h
+participant "TelemetryReceiver\n+ TelemetryProcessor" as tel
+participant "JobDAO /\nTempReadingDAO" as dao
+database "SQLite\ndeliveraid.db" as db
+participant "DeliverAidController\n(JavaFX console)" as con
+actor "Dispatcher" as dis
+
+== Login (TCP 5050) ==
+drv -> app : driver ID + PIN, Log in
+app -> conn : open(host, port, id, pin)\n[SwingWorker thread]
+conn -> srv : connect
+srv -> h ** : new ClientHandler(socket)\n[pool thread]
+conn -> h : HELLO id pin
+h -> dao : findById(id), check PIN
+dao -> db : SELECT driver
+h --> conn : WELCOME name
+h -> dao : findAll(), open jobs for driver
+h --> conn : ASSIGN ... (one per open job)
+conn -> app : welcome(), job()\n[EventQueue.invokeLater]
+h -> srv : register(handler)
+srv -> con : driverOnline(driver)\n[Platform.runLater]
+con -> dis : "Drivers online: Driver 1"
+
+== Dispatcher assigns a job ==
+dis -> con : select job + driver, Assign
+con -> dao : advance(job, ASSIGNED, driver)\n[database thread]
+dao -> db : UPDATE job, INSERT custody_event\n(one transaction)
+con -> srv : pushJob(job, previousDriver)
+srv -> h : send(ASSIGN ...)
+h --> conn : ASSIGN 104 ASSIGNED ...
+conn -> app : job() → shown in list
+
+== Pickup ==
+drv -> app : Picked up
+app -> conn : sendEvent(104, PICKED_UP)\n[sender thread]
+conn -> h : EVENT 104 PICKED_UP
+h -> srv : recordEvent(driver, 104, PICKED_UP)
+srv -> dao : findById(104): driver's own job?
+srv -> dao : advance(104, PICKED_UP)
+dao -> db : UPDATE job, INSERT custody_event
+srv -> con : jobChanged(transition)\n[Platform.runLater]
+con -> dis : queue + custody trail update
+h --> conn : ACK 104 PICKED_UP
+h --> conn : ASSIGN 104 PICKED_UP ...
+
+== Temperature reading (UDP 5051) ==
+loop every 5 s while in transit
+  app -> conn : sendReading(104, celsius)
+  conn ->> tel : TELEMETRY driverId 104 celsius\n(datagram, no reply)
+  tel -> tel : queue.offer(reading)\n[telemetry-writer thread]
+  tel -> dao : insert(reading), findById(104)
+  dao -> db : INSERT temp_reading
+  tel -> con : onReading → Last reading
+end
+alt reading outside job's range
+  tel -> srv : onExcursion(job, reading)
+  srv -> h : send(ALERT ...)
+  h --> conn : ALERT 104 9.6 2 8
+  conn -> app : alert() → dialog
+  tel -> con : onExcursion → red ALERT
+end
+
+== Logout ==
+drv -> app : Log out
+conn -> h : BYE
+h -> srv : unregister(handler)
+srv -> con : driverOffline(driver)
+@enduml

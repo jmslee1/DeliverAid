@@ -41,6 +41,8 @@ import deliveraid.server.DispatchListener;
 import deliveraid.server.DispatchServer;
 import deliveraid.server.TelemetryListener;
 import javafx.application.Application;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.scene.Scene;
@@ -49,6 +51,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.TextInputDialog;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
 /**
  * The console's controller and the single entry point for every user action
@@ -104,6 +107,14 @@ public class DeliverAidController {
 	 * Platform.runLater.
 	 */
 	private final DispatchServer server = new DispatchServer();
+
+	/**
+	 * Redraws the Dispatch queue once a second so its Time left column counts
+	 * down. A Timeline runs its frames on the JavaFX thread itself, so it may
+	 * update the screen directly, with no Platform.runLater.
+	 */
+	private final Timeline countdown = new Timeline(
+			new KeyFrame(Duration.seconds(1), e -> this.view.getDispatchJobTable().refresh()));
 
 	/** Names of the drivers connected now, by driver ID. JavaFX thread only. */
 	private final Map<Integer, String> onlineDrivers = new TreeMap<>();
@@ -166,6 +177,9 @@ public class DeliverAidController {
 			confirmExit();
 		});
 		stage.show();
+
+		countdown.setCycleCount(Timeline.INDEFINITE);
+		countdown.play();
 
 		view.setStatus(view.text("msg.loading"));
 		inBackground(model::loadAll, snapshot -> {
@@ -299,6 +313,7 @@ public class DeliverAidController {
 
 		v.getNewJobItem().setOnAction(e -> newJob());
 		v.getExportItem().setOnAction(e -> exportReport());
+		v.getEndShiftItem().setOnAction(e -> endShift());
 		v.getExitItem().setOnAction(e -> confirmExit());
 
 		v.getEnglishItem().setOnAction(e -> switchLanguage(Locale.ENGLISH));
@@ -333,6 +348,7 @@ public class DeliverAidController {
 		v.getLocationSaveButton().setOnAction(e -> saveLocation());
 		v.getLocationDeleteButton().setOnAction(e -> deleteLocation());
 		v.getLocationClearButton().setOnAction(e -> clearLocationForm());
+		v.getLocationLookupButton().setOnAction(e -> lookUpLocation());
 
 		v.getDriverTable().getSelectionModel().selectedItemProperty()
 				.addListener((obs, oldValue, driver) -> fillDriverForm(driver));
@@ -444,6 +460,58 @@ public class DeliverAidController {
 			model.putLocation(saved);
 			clearLocationForm();
 			status("msg.saved");
+		});
+	}
+
+	/**
+	 * Coordinates found for an address.
+	 *
+	 * @param lat        latitude
+	 * @param lon        longitude
+	 * @param borrowedFrom the saved location they were copied from when the
+	 *                   lookup service could not be reached, or null
+	 */
+	private record Coordinates(double lat, double lon, Location borrowedFrom) {
+	}
+
+	/**
+	 * Fills in the location's latitude and longitude from its address and postal
+	 * code, looked up on the web in the background. Offline, it falls back to the
+	 * coordinates of a saved location with a similar postal code.
+	 */
+	private void lookUpLocation() {
+		String address = view.getLocationAddressField().getText().trim();
+		String postal = view.getLocationPostalField().getText().trim();
+		if (address.isEmpty()) {
+			error("err.addressNeeded");
+			return;
+		}
+		String query = postal.isEmpty() ? address : address + ", " + postal;
+		Location similar = model.findSimilarLocation(postal);
+		status("msg.lookingUp");
+		inBackground(() -> {
+			double[] found;
+			try {
+				found = AddressLookup.find(query);
+			} catch (IOException e) {
+				System.err.println("Address lookup failed: " + e);
+				if (similar != null) {
+					return new Coordinates(similar.getLat(), similar.getLon(), similar);
+				}
+				throw new DeliverAidException("err.lookupFailed", AddressLookup.LOOKUP_FAILED);
+			}
+			if (found == null) {
+				throw new DeliverAidException("err.addressNotFound", AddressLookup.LOOKUP_FAILED);
+			}
+			return new Coordinates(found[0], found[1], null);
+		}, c -> {
+			view.getLocationLatField().setText(String.format(Locale.ROOT, "%.5f", c.lat()));
+			view.getLocationLonField().setText(String.format(Locale.ROOT, "%.5f", c.lon()));
+			if (c.borrowedFrom() == null) {
+				status("msg.lookedUp");
+			} else {
+				view.setStatus(format("msg.lookupFallback", c.borrowedFrom().getLabel()));
+			}
 		});
 	}
 
@@ -713,7 +781,7 @@ public class DeliverAidController {
 
 	/** Picks the active driver with the fewest open jobs in the Assign drop-down. */
 	private void suggestDriver() {
-		Driver d = model.suggestDriver();
+		Driver d = model.suggestDriver(selectedDispatchJob());
 		if (d == null) {
 			error("err.noActiveDriver");
 			return;
@@ -787,6 +855,24 @@ public class DeliverAidController {
 			ReportWriter.write(file.toPath(), lines);
 			return file;
 		}, saved -> view.setStatus(view.text("msg.exported") + " " + saved.getName()));
+	}
+
+	/**
+	 * Ends the dispatcher's shift: shows how many jobs were delivered today and
+	 * on time, lists the jobs still open, and offers to save the run report.
+	 */
+	private void endShift() {
+		ReportWriter.ShiftSummary s = ReportWriter.summary(model, LocalDate.now());
+		String open = s.open().isEmpty() ? view.text("label.nobody")
+				: s.open().stream().map(Job::toString).collect(Collectors.joining(", "));
+		Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+		alert.setTitle(view.text("menu.file.endShift"));
+		alert.setHeaderText(view.text("msg.shiftSummary"));
+		alert.setContentText(format("msg.shiftDetails", String.valueOf(s.delivered()), String.valueOf(s.onTime()),
+				String.valueOf(s.open().size()), open));
+		if (alert.showAndWait().filter(b -> b == ButtonType.OK).isPresent()) {
+			exportReport();
+		}
 	}
 
 	private Job selectedDispatchJob() {
@@ -995,6 +1081,7 @@ public class DeliverAidController {
 			settings.setWidth(stage.getWidth());
 			settings.setHeight(stage.getHeight());
 			settings.save(AppSettings.FILE);
+			countdown.stop();
 			try {
 				server.stop();
 			} catch (InterruptedException e) {

@@ -13,8 +13,11 @@ import java.io.PrintWriter;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -111,7 +114,10 @@ public final class DriverConnection {
 	 * @param port     server TCP port
 	 * @param driverId the driver
 	 * @param pin      the driver's PIN
-	 * @throws IOException if the server cannot be reached
+	 * @throws UnknownHostException   if no computer has that host name
+	 * @throws SocketTimeoutException if the server does not answer in time
+	 * @throws ConnectException       if nothing is listening on that port
+	 * @throws IOException            if the connection fails for another reason
 	 */
 	public void open(String host, int port, int driverId, String pin) throws IOException {
 		this.driverId = driverId;
@@ -151,7 +157,7 @@ public final class DriverConnection {
 	public void sendReading(int jobId, double celsius) {
 		double rounded = Math.round(celsius * 10) / 10.0;
 		sender.execute(() -> {
-			byte[] data = Protocol.line(Protocol.TEMP, driverId, jobId, rounded).getBytes(StandardCharsets.UTF_8);
+			byte[] data = Protocol.line(Protocol.TELEMETRY, driverId, jobId, rounded).getBytes(StandardCharsets.UTF_8);
 			try {
 				udp.send(new DatagramPacket(data, data.length, serverAddress, Protocol.TELEMETRY_PORT));
 			} catch (IOException e) {
@@ -215,7 +221,7 @@ public final class DriverConnection {
 				closing = true;
 				listener.denied(f[1]);
 			}
-			case Protocol.JOB -> listener.job(DriverJob.parse(f));
+			case Protocol.ASSIGN -> listener.job(DriverJob.parse(f));
 			case Protocol.REMOVE -> listener.removed(Integer.parseInt(f[1]));
 			case Protocol.ACK -> listener.acknowledged(Integer.parseInt(f[1]), JobStatus.valueOf(f[2]));
 			case Protocol.ERR -> listener.refused(f[1]);

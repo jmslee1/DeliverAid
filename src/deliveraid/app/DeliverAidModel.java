@@ -9,7 +9,6 @@ import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +30,7 @@ import deliveraid.dao.Transition;
 import deliveraid.model.Client;
 import deliveraid.model.CustodyEvent;
 import deliveraid.model.DeliverAidException;
+import deliveraid.model.DriverMatcher;
 import deliveraid.model.Driver;
 import deliveraid.model.Job;
 import deliveraid.model.JobStatus;
@@ -491,12 +491,47 @@ public class DeliverAidModel {
 	// ======================= Helpers (JavaFX thread) ======================= //
 
 	/**
-	 * Suggests the active driver with the fewest open jobs.
+	 * Suggests the nearest available driver for a job (see {@link DriverMatcher}).
+	 * JavaFX thread.
 	 *
+	 * @param job the job to assign, or null to pick the least busy driver
 	 * @return the suggested driver, or null if no driver is active
 	 */
-	public Driver suggestDriver() {
-		return activeDrivers.stream().min(Comparator.comparingLong(this::openJobCount)).orElse(null);
+	public Driver suggestDriver(Job job) {
+		List<Job> assigned = jobs.stream()
+				.filter(j -> j.getStatus() == JobStatus.ASSIGNED || j.getStatus() == JobStatus.PICKED_UP).toList();
+		return DriverMatcher.suggest(job, activeDrivers, assigned, this::findLocation);
+	}
+
+	/**
+	 * Finds a saved location near a postal code, for when an address cannot be
+	 * looked up: first one with the same postal code, then one in the same
+	 * forward sortation area (the first three characters, e.g. K1N). JavaFX
+	 * thread.
+	 *
+	 * @param postalCode the postal code, in any case and spacing
+	 * @return a location with a similar postal code, or null if there is none
+	 */
+	public Location findSimilarLocation(String postalCode) {
+		String code = normalize(postalCode);
+		if (code.length() < 3) {
+			return null;
+		}
+		Location sameArea = null;
+		for (Location l : locations) {
+			String other = normalize(l.getPostalCode());
+			if (other.equals(code)) {
+				return l;
+			}
+			if (sameArea == null && other.length() >= 3 && other.startsWith(code.substring(0, 3))) {
+				sameArea = l;
+			}
+		}
+		return sameArea;
+	}
+
+	private static String normalize(String postalCode) {
+		return postalCode == null ? "" : postalCode.replace(" ", "").toUpperCase();
 	}
 
 	/**
@@ -531,12 +566,6 @@ public class DeliverAidModel {
 				.filter(j -> j.getStatus() == JobStatus.ASSIGNED || j.getStatus() == JobStatus.PICKED_UP)
 				.toList();
 		return RoutePlanner.order(driverJobs, this::findLocation);
-	}
-
-	private long openJobCount(Driver driver) {
-		return jobs.stream().filter(j -> j.getDriverId() != null && j.getDriverId() == driver.getId())
-				.filter(j -> j.getStatus() == JobStatus.ASSIGNED || j.getStatus() == JobStatus.PICKED_UP)
-				.count();
 	}
 
 	// ======================= Sample data ======================= //

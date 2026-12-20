@@ -24,6 +24,9 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -598,12 +601,33 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 					loginButton.setEnabled(true);
 					setConnected(false);
 					statusLabel.setText("Not connected");
-					JOptionPane.showMessageDialog(DriverClientFrame.this,
-							"Could not reach the server at " + host + ":" + port + ".\n" + e.getCause().getMessage(),
+					JOptionPane.showMessageDialog(DriverClientFrame.this, connectError(e.getCause(), host, port),
 							"Log in", JOptionPane.ERROR_MESSAGE);
 				}
 			}
 		}.execute();
+	}
+
+	/**
+	 * Explains why a connection attempt failed, in words a driver can act on.
+	 *
+	 * @param cause what {@link DriverConnection#open} threw
+	 * @param host  the host typed in
+	 * @param port  the port chosen
+	 * @return the message
+	 */
+	private static String connectError(Throwable cause, String host, int port) {
+		if (cause instanceof UnknownHostException) {
+			return "No computer called \"" + host + "\" was found.\nCheck the server host.";
+		}
+		if (cause instanceof SocketTimeoutException) {
+			return "The server at " + host + " did not answer within 5 seconds.\nCheck the host and your network.";
+		}
+		if (cause instanceof ConnectException) {
+			return "Nothing is listening at " + host + ":" + port
+					+ ".\nIs the dispatch console running, and is the port right?";
+		}
+		return "Could not reach the server at " + host + ":" + port + ".\n" + cause.getMessage();
 	}
 
 	/**

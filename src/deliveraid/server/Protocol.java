@@ -11,7 +11,8 @@ import java.util.StringJoiner;
  * The messages the dispatch server and the driver app exchange.
  * <p>
  * Over TCP (port {@value #PORT}) each message is one line of UTF-8 text: a
- * command word, then fields, separated by tabs. Over UDP (port
+ * command word, then fields, separated by tabs. Every message is validated on
+ * arrival: a wrong command or field count is refused, never guessed at. Over UDP (port
  * {@value #TELEMETRY_PORT}) each datagram holds one temperature reading in the
  * same format.
  *
@@ -24,16 +25,17 @@ import java.util.StringJoiner;
  * Server to driver (TCP)
  *   WELCOME  driverName                  login accepted
  *   DENIED   reason                      login refused; the server then hangs up
- *   JOB      id status pickupBy dropoffBy tempMin tempMax
+ *   ASSIGN   id status pickupBy dropoffBy tempMin tempMax
  *            pickupLabel pickupAddress dropoffLabel dropoffAddress
- *                                        a job to add or update on the driver's list
+ *                                        a job assigned to the driver: add it to
+ *                                        the list, or update it if already there
  *   REMOVE   jobId                       a job to take off the list
  *   ACK      jobId  status               an EVENT was recorded
  *   ERR      reason                      an EVENT was refused
  *   ALERT    jobId  celsius  min  max    a reading was out of range
  *
  * Driver to server (UDP)
- *   TEMP  driverId  jobId  celsius
+ *   TELEMETRY  driverId  jobId  celsius
  * </pre>
  *
  * @author James Lee
@@ -64,8 +66,8 @@ public final class Protocol {
 	/** Login refused. */
 	public static final String DENIED = "DENIED";
 
-	/** A job to add or update. */
-	public static final String JOB = "JOB";
+	/** A job assigned to the driver, to add or update. */
+	public static final String ASSIGN = "ASSIGN";
 
 	/** A job to take off the driver's list. */
 	public static final String REMOVE = "REMOVE";
@@ -80,7 +82,7 @@ public final class Protocol {
 	public static final String ALERT = "ALERT";
 
 	/** A temperature reading (UDP). */
-	public static final String TEMP = "TEMP";
+	public static final String TELEMETRY = "TELEMETRY";
 
 	private Protocol() {
 	}

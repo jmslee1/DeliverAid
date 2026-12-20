@@ -11,8 +11,8 @@ import deliveraid.model.JobStatus;
 import deliveraid.server.Protocol;
 
 /**
- * One job on the driver's list, as the dispatch server describes it in a JOB
- * message. Immutable: the server sends a new JOB message whenever the job
+ * One job on the driver's list, as the dispatch server describes it in an ASSIGN
+ * message. Immutable: the server sends a new ASSIGN message whenever the job
  * changes.
  *
  * @param id             job ID
@@ -31,15 +31,15 @@ public record DriverJob(int id, JobStatus status, LocalDateTime pickupBy, LocalD
 		double tempMax, String pickupLabel, String pickupAddress, String dropoffLabel, String dropoffAddress) {
 
 	/**
-	 * Reads a JOB message.
+	 * Reads an ASSIGN message.
 	 *
-	 * @param f the message split into fields, with "JOB" at index 0
+	 * @param f the message split into fields, with "ASSIGN" at index 0
 	 * @return the job
-	 * @throws IllegalArgumentException if the message is not a valid JOB message
+	 * @throws IllegalArgumentException if the message is not a valid ASSIGN message
 	 */
 	public static DriverJob parse(String[] f) {
-		if (f.length != 11 || !Protocol.JOB.equals(f[0])) {
-			throw new IllegalArgumentException("Not a JOB message");
+		if (f.length != 11 || !Protocol.ASSIGN.equals(f[0])) {
+			throw new IllegalArgumentException("Not an ASSIGN message");
 		}
 		return new DriverJob(Integer.parseInt(f[1]), JobStatus.valueOf(f[2]), LocalDateTime.parse(f[3]),
 				LocalDateTime.parse(f[4]), Double.parseDouble(f[5]), Double.parseDouble(f[6]), f[7], f[8], f[9],

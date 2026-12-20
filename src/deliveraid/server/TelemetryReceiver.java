@@ -26,7 +26,7 @@ import deliveraid.model.TempReading;
  *
  * @author James Lee
  */
-public final class TelemetryReceiver extends Thread {
+public final class TelemetryReceiver extends Thread implements TelemetrySource {
 
 	/** Largest datagram accepted, in bytes; a reading is far smaller. */
 	private static final int MAX_BYTES = 256;
@@ -55,7 +55,7 @@ public final class TelemetryReceiver extends Thread {
 		socket.setSoTimeout(500);
 	}
 
-	/** @return the port actually opened */
+	@Override
 	public int getPort() {
 		return socket.getLocalPort();
 	}
@@ -87,22 +87,22 @@ public final class TelemetryReceiver extends Thread {
 		socket.close();
 	}
 
-	/** Stops receiving and closes the port. */
+	@Override
 	public void shutdown() {
 		running = false;
 		socket.close();
 	}
 
 	/**
-	 * Reads one TEMP message. The reading is stamped with the server's clock, so
+	 * Reads one TELEMETRY message. The reading is stamped with the server's clock, so
 	 * every reading uses the same time source.
 	 *
 	 * @param message the datagram's text
-	 * @return the reading, or null if the message is not a valid TEMP message
+	 * @return the reading, or null if the message is not a valid TELEMETRY message
 	 */
 	static TempReading parse(String message) {
 		String[] f = Protocol.fields(message.trim());
-		if (f.length != 4 || !Protocol.TEMP.equals(f[0])) {
+		if (f.length != 4 || !Protocol.TELEMETRY.equals(f[0])) {
 			return null;
 		}
 		try {

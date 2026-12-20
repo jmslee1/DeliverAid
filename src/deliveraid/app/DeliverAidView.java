@@ -8,6 +8,8 @@ package deliveraid.app;
 
 import java.io.IOException;
 import java.net.URL;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 
@@ -15,7 +17,9 @@ import deliveraid.model.Client;
 import deliveraid.model.CustodyEvent;
 import deliveraid.model.Driver;
 import deliveraid.model.Job;
+import deliveraid.model.JobStatus;
 import deliveraid.model.Location;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.fxml.FXMLLoader;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
@@ -96,6 +100,9 @@ public class DeliverAidView {
 
 	/** File > Export report: saves all jobs to a CSV file. */
 	private MenuItem exportItem;
+
+	/** File > End shift: summarizes the day and offers to save the report. */
+	private MenuItem endShiftItem;
 
 	/** File > Exit: closes the application. Shortcut Ctrl+Q. */
 	private MenuItem exitItem;
@@ -226,6 +233,9 @@ public class DeliverAidView {
 
 	/** Empties the location form, ready to add a new location. */
 	private Button locationClearButton;
+
+	/** Fills in the latitude and longitude from the address. */
+	private Button locationLookupButton;
 
 	// --- Drivers tab --- //
 
@@ -398,7 +408,8 @@ public class DeliverAidView {
 		exportItem = new MenuItem(text("menu.file.export"));
 		exitItem = new MenuItem(text("menu.file.exit"));
 		exitItem.setAccelerator(KeyCombination.keyCombination("Shortcut+Q"));
-		fileMenu.getItems().addAll(newJobItem, exportItem, new SeparatorMenuItem(), exitItem);
+		endShiftItem = new MenuItem(text("menu.file.endShift"));
+		fileMenu.getItems().addAll(newJobItem, exportItem, endShiftItem, new SeparatorMenuItem(), exitItem);
 
 		Menu modeMenu = new Menu(text("menu.mode"));
 		setupItem = new MenuItem(text("mode.setup"));
@@ -550,7 +561,9 @@ public class DeliverAidView {
 		GridPane form = newFormGrid();
 		addRow(form, 0, text("field.client"), locationClientBox);
 		addRow(form, 1, text("field.label"), locationLabelField);
-		addRow(form, 2, text("field.address"), locationAddressField);
+		locationLookupButton = new Button(text("button.lookUp"));
+		HBox.setHgrow(locationAddressField, Priority.ALWAYS);
+		addRow(form, 2, text("field.address"), new HBox(8, locationAddressField, locationLookupButton));
 		addRow(form, 3, text("field.postalCode"), locationPostalField);
 		addRow(form, 4, text("field.latitude"), locationLatField);
 		addRow(form, 5, text("field.longitude"), locationLonField);
@@ -718,8 +731,10 @@ public class DeliverAidView {
 	private BorderPane buildDispatchPane() {
 		// ---- Left: job queue ----
 		dispatchJobTable = new TableView<>();
+		TableColumn<Job, String> timeLeftCol = new TableColumn<>(text("col.timeLeft"));
+		timeLeftCol.setCellValueFactory(row -> new SimpleStringProperty(timeLeft(row.getValue())));
 		dispatchJobTable.getColumns().addAll(column(text("col.job"), "id"), column(text("col.status"), "status"),
-				column(text("col.pickupBy"), "pickupBy"));
+				column(text("col.pickupBy"), "pickupBy"), timeLeftCol);
 		setUpTable(dispatchJobTable, text("placeholder.openJobs"));
 		VBox.setVgrow(dispatchJobTable, Priority.ALWAYS);
 
@@ -797,6 +812,28 @@ public class DeliverAidView {
 		pane.setRight(right);
 		pane.setBottom(bottom);
 		return pane;
+	}
+
+	/**
+	 * Returns the time left until a job's next deadline: the pickup time until it
+	 * is picked up, then the drop-off time. Under an hour shows minutes and
+	 * seconds (12:05); an hour or more shows hours and minutes (1h 05m); a missed
+	 * deadline shows how late it is.
+	 *
+	 * @param job the job
+	 * @return the time left, or "" if the job has no deadline
+	 */
+	private String timeLeft(Job job) {
+		LocalDateTime deadline = job.getStatus() == JobStatus.PICKED_UP ? job.getDropoffBy() : job.getPickupBy();
+		if (deadline == null) {
+			return "";
+		}
+		long seconds = Duration.between(LocalDateTime.now(), deadline).getSeconds();
+		boolean late = seconds < 0;
+		long s = Math.abs(seconds);
+		String amount = s >= 3600 ? String.format("%dh %02dm", s / 3600, (s % 3600) / 60)
+				: String.format("%d:%02d", s / 60, s % 60);
+		return late ? text("time.late") + " " + amount : amount;
 	}
 
 	/**
@@ -1054,6 +1091,10 @@ public class DeliverAidView {
 		return exportItem;
 	}
 
+	public MenuItem getEndShiftItem() {
+		return endShiftItem;
+	}
+
 	public MenuItem getExitItem() {
 		return exitItem;
 	}
@@ -1192,6 +1233,10 @@ public class DeliverAidView {
 
 	public Button getLocationClearButton() {
 		return locationClearButton;
+	}
+
+	public Button getLocationLookupButton() {
+		return locationLookupButton;
 	}
 
 	// Drivers tab

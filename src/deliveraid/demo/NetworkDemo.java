@@ -147,7 +147,7 @@ public final class NetworkDemo {
 
 	/** Sends one UDP reading and prints it. */
 	private static void temp(DatagramSocket udp, int driverId, int jobId, double celsius) throws Exception {
-		String message = Protocol.line(Protocol.TEMP, driverId, jobId, celsius);
+		String message = Protocol.line(Protocol.TELEMETRY, driverId, jobId, celsius);
 		byte[] data = message.getBytes(StandardCharsets.UTF_8);
 		udp.send(new DatagramPacket(data, data.length, InetAddress.getLoopbackAddress(), Protocol.TELEMETRY_PORT));
 		System.out.println("  driver => " + message.replace(Protocol.SEP, " | ") + "   (UDP)");

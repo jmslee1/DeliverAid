@@ -1,0 +1,39 @@
+@startuml deploy_deliveraid
+title DeliverAid: deployment
+
+node "Dispatcher PC\n(Windows, JDK 26)" as pc {
+  node "JVM: DeliverAid console" as jvm {
+    component "DeliverAidApp\n(JavaFX view + controller)" as ui
+    component "DispatchServer\nClientHandler pool" as srv
+    component "TelemetryReceiver or\nNioTelemetryReceiver,\nTelemetryProcessor" as tel
+    component "DAO layer\n(JDBC)" as dao
+  }
+  database "deliveraid.db\n(SQLite file)" as db
+  file "deliveraid.settings" as settings
+}
+
+node "Driver device\n(laptop or tablet, JDK)" as dev {
+  node "JVM: DeliverAid Driver" as djvm {
+    component "DriverClientFrame\n(Swing)" as app
+    component "DriverConnection" as conn
+  }
+}
+
+cloud "Internet" as net {
+  component "OpenStreetMap\nNominatim search" as geo
+}
+
+ui --> srv : push assignments
+srv --> ui : driver events
+tel --> ui : readings, alerts
+ui --> dao
+srv --> dao
+tel --> dao
+dao --> db : sqlite-jdbc
+ui ..> settings : serialized
+
+app --> conn
+conn --> srv : TCP 5050\nHELLO, ASSIGN, EVENT, ACK, ALERT, BYE
+conn --> tel : UDP 5051\nTELEMETRY readings
+ui --> geo : HTTPS (URL read)\naddress → lat/lon
+@enduml

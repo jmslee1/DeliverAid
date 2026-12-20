@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,6 +70,44 @@ public final class ReportWriter {
 					csv(onTime)));
 		}
 		return lines;
+	}
+
+	/**
+	 * The figures for an end-of-shift summary.
+	 *
+	 * @param delivered jobs delivered on the day
+	 * @param onTime    of those, how many by their drop-off time
+	 * @param open      jobs not yet delivered, whatever their date
+	 */
+	public record ShiftSummary(int delivered, int onTime, List<Job> open) {
+	}
+
+	/**
+	 * Counts the day's deliveries and the jobs still open. Call on the JavaFX
+	 * thread.
+	 *
+	 * @param model the console's data
+	 * @param day   the shift's date
+	 * @return the summary
+	 */
+	public static ShiftSummary summary(DeliverAidModel model, LocalDate day) {
+		int delivered = 0;
+		int onTime = 0;
+		List<Job> open = new ArrayList<>();
+		for (Job j : model.getJobs()) {
+			if (j.getStatus().isOpen()) {
+				open.add(j);
+				continue;
+			}
+			LocalDateTime at = deliveredAt(model.getCustody(j.getId()));
+			if (at != null && at.toLocalDate().equals(day)) {
+				delivered++;
+				if (!at.isAfter(j.getDropoffBy())) {
+					onTime++;
+				}
+			}
+		}
+		return new ShiftSummary(delivered, onTime, List.copyOf(open));
 	}
 
 	/**

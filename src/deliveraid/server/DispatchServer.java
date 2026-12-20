@@ -41,8 +41,9 @@ import deliveraid.model.TempReading;
 /**
  * The server driver apps connect to. It accepts TCP connections on one thread
  * and gives each connection its own {@link ClientHandler} thread from a pool;
- * it receives UDP temperature readings on a {@link TelemetryReceiver} thread
- * and passes them to a {@link TelemetryProcessor}.
+ * it receives UDP temperature readings on a {@link TelemetrySource} thread
+ * (blocking or non-blocking, see {@link #TELEMETRY_PROPERTY}) and passes them
+ * to a {@link TelemetryProcessor}.
  * <p>
  * The dispatch console uses {@link #pushJob} to send assignments to drivers as
  * they happen, and a {@link DispatchListener} to hear what drivers do.
@@ -50,6 +51,13 @@ import deliveraid.model.TempReading;
  * @author James Lee
  */
 public class DispatchServer {
+
+	/**
+	 * System property that picks the UDP receiver: "nio" for the non-blocking
+	 * DatagramChannel and Selector version; anything else, or unset, for the
+	 * blocking DatagramSocket version.
+	 */
+	public static final String TELEMETRY_PROPERTY = "deliveraid.telemetry";
 
 	/** Error code: the job is not this driver's. */
 	public static final int NOT_YOURS = 5;
@@ -76,7 +84,7 @@ public class DispatchServer {
 
 	private ServerSocket serverSocket;
 	private ExecutorService clients;
-	private TelemetryReceiver receiver;
+	private TelemetrySource receiver;
 	private volatile boolean running;
 
 	/** Creates a server on the standard ports, using the application database. */
@@ -139,7 +147,9 @@ public class DispatchServer {
 		}
 		serverSocket = new ServerSocket(port);
 		try {
-			receiver = new TelemetryReceiver(telemetryPort, this::acceptReading);
+			receiver = "nio".equalsIgnoreCase(System.getProperty(TELEMETRY_PROPERTY))
+					? new NioTelemetryReceiver(telemetryPort, this::acceptReading)
+					: new TelemetryReceiver(telemetryPort, this::acceptReading);
 		} catch (IOException e) {
 			serverSocket.close();
 			throw e;
@@ -352,10 +362,10 @@ public class DispatchServer {
 	}
 
 	/**
-	 * Lists a driver's jobs still to do, as JOB messages.
+	 * Lists a driver's jobs still to do, as ASSIGN messages.
 	 *
 	 * @param driver the driver
-	 * @return one JOB message per open job assigned to the driver
+	 * @return one ASSIGN message per open job assigned to the driver
 	 * @throws SQLException if the database fails
 	 */
 	List<String> jobLinesFor(Driver driver) throws SQLException {
@@ -370,7 +380,7 @@ public class DispatchServer {
 	}
 
 	/**
-	 * Builds the JOB message for one job.
+	 * Builds the ASSIGN message for one job.
 	 *
 	 * @param job the job
 	 * @return the message
@@ -383,7 +393,7 @@ public class DispatchServer {
 	private String jobLine(Job job, Map<Integer, Location> places) {
 		Location from = places.get(job.getPickupLocationId());
 		Location to = places.get(job.getDropoffLocationId());
-		return Protocol.line(Protocol.JOB, job.getId(), job.getStatus(), job.getPickupBy(), job.getDropoffBy(),
+		return Protocol.line(Protocol.ASSIGN, job.getId(), job.getStatus(), job.getPickupBy(), job.getDropoffBy(),
 				job.getTempMin(), job.getTempMax(), from == null ? "" : from.getLabel(),
 				from == null ? "" : from.getAddress(), to == null ? "" : to.getLabel(),
 				to == null ? "" : to.getAddress());
