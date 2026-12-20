@@ -1,15 +1,9 @@
 @echo off
-rem ======================================================================
-rem DeliverAid build: compiles the sources, makes three runnable JARs
-rem (console, driver app, server), generates the Javadoc site, and makes
-rem a jpackage app image of the console.
-rem
-rem Run from anywhere:  scripts\build.bat
-rem Output:             build\jars, build\javadoc, build\image\DeliverAid
-rem ======================================================================
+
 setlocal EnableDelayedExpansion
 
-rem ---- Edit these paths if yours differ ----------------------------------
+rem -----------------------------------------------------------------------
+set "JDK_HOME=C:\Program Files\Java\jdk-26.0.1"
 set "FX_LIB=C:\javafx-sdk-27.0.1.1\lib"
 set "FX_JMODS=C:\javafx-jmods-27.0.1.1"
 set "SQLITE_JAR=lib\sqlite-jdbc-3.54.1.0.jar"
@@ -17,6 +11,13 @@ set "VERSION=1.0.0"
 rem -----------------------------------------------------------------------
 
 cd /d "%~dp0.."
+if not exist "%JDK_HOME%\bin\jpackage.exe" (
+    echo JDK not found at %JDK_HOME%. Edit JDK_HOME at the top of this script.
+    exit /b 1
+)
+rem The JDK tools first: the Java installer only puts java and javac on the PATH,
+rem not jar, javadoc, jdeps or jpackage.
+set "PATH=%JDK_HOME%\bin;%PATH%"
 set "FX_MODULES=javafx.controls,javafx.fxml"
 for %%F in ("%SQLITE_JAR%") do set "SQLITE_NAME=%%~nxF"
 
@@ -34,7 +35,13 @@ if exist build rmdir /s /q build
 mkdir build\classes build\jars build\package
 
 echo [2/5] Compiling
-dir /s /b src\*.java > build\sources.txt
+rem One quoted path per line, with forward slashes: javac reads this file as
+rem arguments, so a path with spaces must be quoted, and a backslash inside
+rem quotes would be read as an escape character.
+(for /r src %%F in (*.java) do (
+    set "SRC=%%F"
+    echo "!SRC:\=/!"
+)) > build\sources.txt
 javac -encoding UTF-8 -Xlint:all ^
     --module-path "%FX_LIB%" --add-modules %FX_MODULES% ^
     -cp "%SQLITE_JAR%" -d build\classes @build\sources.txt
