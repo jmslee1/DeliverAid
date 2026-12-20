@@ -24,9 +24,11 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ExecutionException;
 
 import javax.swing.BorderFactory;
 import javax.swing.ButtonGroup;
@@ -50,12 +52,22 @@ import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SpringLayout;
+import javax.swing.SwingWorker;
+import javax.swing.Timer;
 import javax.swing.text.JTextComponent;
 
+import deliveraid.model.JobStatus;
+
 /**
- * Driver app window. Drivers log in, see their assigned jobs and report pickups,
- * deliveries and problems. The window has a header, a card area that switches
- * between the Login and Job screens, and a status bar.
+ * Driver app window. Drivers log in to the dispatch server, see the jobs it
+ * assigns them as they arrive, and report pickups, deliveries and problems.
+ * While a job is in transit, a simulated cooler sensor sends its temperature to
+ * the server every few seconds. The window has a header, a card area that
+ * switches between the Login and Job screens, and a status bar.
+ * <p>
+ * Server messages arrive on the connection's reader thread; each is handed to
+ * the Swing event thread with {@link EventQueue#invokeLater} before it touches
+ * the window.
  *
  * @author James Lee
  */
@@ -87,8 +99,11 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Action command: report a problem with the selected job. */
 	private static final String CMD_PROBLEM = "problem";
 
-	/** Action command: reload the assigned jobs and temperature. */
-	private static final String CMD_REFRESH = "refresh";
+	/** Action command: take and send a temperature reading now. */
+	private static final String CMD_READ = "read";
+
+	/** Action command: the sensor timer fired. */
+	private static final String CMD_SENSOR = "sensor";
 
 	/** Action command: close the app after confirming. */
 	private static final String CMD_EXIT = "exit";
@@ -105,17 +120,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Action command: show the About dialog. */
 	private static final String CMD_ABOUT = "about";
 
-	/** Job status: assigned to this driver, not yet picked up. */
-	private static final String ASSIGNED = "ASSIGNED";
-
-	/** Job status: picked up, in transit. */
-	private static final String PICKED_UP = "PICKED_UP";
-
-	/** Job status: delivered. */
-	private static final String DELIVERED = "DELIVERED";
-
-	/** Job status: a problem was reported. */
-	private static final String EXCEPTION = "EXCEPTION";
+	/** Time between sensor readings while a job is in transit, in milliseconds. */
+	private static final int SENSOR_INTERVAL_MS = 5000;
 
 	/** Degree sign followed by C, written as an escape so the source stays ASCII. */
 	private static final String DEGREES_C = "\u00B0C";
@@ -187,7 +193,7 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	// --- Job screen --- //
 
 	/** Jobs assigned to this driver. */
-	private JComboBox<String> jobBox;
+	private JComboBox<DriverJob> jobBox;
 
 	/** Status of the selected job. */
 	private JLabel jobStatusLabel;
@@ -201,8 +207,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Reports a problem with the selected job. */
 	private JButton problemButton;
 
-	/** Reloads the assigned jobs and temperature. */
-	private JButton refreshButton;
+	/** Takes and sends a temperature reading now. */
+	private JButton readButton;
 
 	/** Latest temperature reading from the cooler. */
 	private JLabel temperatureLabel;
@@ -210,10 +216,19 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	/** Allowed temperature range for the selected job. */
 	private JLabel rangeLabel;
 
-	/** Status of each assigned job, by job name, in list order. Offline sample data. */
-	private final transient Map<String, String> jobStatuses = new LinkedHashMap<>();
+	/** This driver's jobs by job ID, in the order the server sent them. */
+	private final transient Map<Integer, DriverJob> jobs = new LinkedHashMap<>();
 
-	/** Generates sample temperature readings while offline. */
+	/** Latest reading sent for each job in transit, by job ID. */
+	private final transient Map<Integer, Double> lastReading = new HashMap<>();
+
+	/** The link to the dispatch server; null when logged out. */
+	private transient DriverConnection connection;
+
+	/** Fires on the event thread to take sensor readings while logged in. */
+	private final Timer sensorTimer = new Timer(SENSOR_INTERVAL_MS, this);
+
+	/** Simulates the cooler sensor. */
 	private final Random random = new Random();
 
 	/**
@@ -245,6 +260,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		setSize(480, 560);
 		setMinimumSize(new Dimension(380, 420));
 		setLocationRelativeTo(null);
+
+		sensorTimer.setActionCommand(CMD_SENSOR);
 
 		showCard(LOGIN_CARD, "Not connected");
 		setConnected(false);
@@ -523,7 +540,9 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	}
 
 	/**
-	 * Checks the login form and, if it is valid, shows the Job screen.
+	 * Checks the login form and, if it is valid, connects to the server on a
+	 * background thread. The server's answer arrives as a welcome or denied
+	 * message.
 	 */
 	private void logIn() {
 		updateLoginProgress();
@@ -544,9 +563,70 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 			hostField.requestFocusInWindow();
 			return;
 		}
-		loadSampleJobs();
-		setConnected(true);
-		showCard(JOB_CARD, "Logged in as driver " + idText + " (offline)");
+		if (connection != null) {
+			return;
+		}
+
+		String host = hostField.getText().trim();
+		int port = (Integer) portSpinner.getValue();
+		int driverId = Integer.parseInt(idText);
+		String pin = new String(pinField.getPassword());
+
+		DriverConnection c = new DriverConnection();
+		c.setListener(new ServerEvents(c));
+		connection = c;
+		loginButton.setEnabled(false);
+		connectItem.setEnabled(false);
+		connectButton.setEnabled(false);
+		statusLabel.setText("Connecting to " + host + ":" + port + "...");
+
+		new SwingWorker<Void, Void>() {
+			@Override
+			protected Void doInBackground() throws Exception {
+				c.open(host, port, driverId, pin);
+				return null;
+			}
+
+			@Override
+			protected void done() {
+				try {
+					get();
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				} catch (ExecutionException e) {
+					connection = null;
+					loginButton.setEnabled(true);
+					setConnected(false);
+					statusLabel.setText("Not connected");
+					JOptionPane.showMessageDialog(DriverClientFrame.this,
+							"Could not reach the server at " + host + ":" + port + ".\n" + e.getCause().getMessage(),
+							"Log in", JOptionPane.ERROR_MESSAGE);
+				}
+			}
+		}.execute();
+	}
+
+	/**
+	 * Logs out: closes the connection, clears the jobs and shows the Login
+	 * screen.
+	 *
+	 * @param status text for the status bar
+	 */
+	private void logOut(String status) {
+		sensorTimer.stop();
+		if (connection != null) {
+			connection.close();
+			connection = null;
+		}
+		jobs.clear();
+		lastReading.clear();
+		jobBox.removeAllItems();
+		pinField.setText("");
+		updateLoginProgress();
+		loginButton.setEnabled(true);
+		headerLabel.setText("DeliverAid Driver");
+		setConnected(false);
+		showCard(LOGIN_CARD, status);
 	}
 
 	/**
@@ -575,14 +655,14 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		pickedUpButton = bigButton("Picked up", CMD_PICKED_UP);
 		deliveredButton = bigButton("Delivered", CMD_DELIVERED);
 		problemButton = bigButton("Report problem", CMD_PROBLEM);
-		refreshButton = bigButton("Refresh", CMD_REFRESH);
+		readButton = bigButton("Read temp", CMD_READ);
 
 		JPanel buttons = new JPanel(new GridLayout(2, 2, GAP, GAP));
 		buttons.setBorder(BorderFactory.createEmptyBorder(MARGIN, MARGIN, MARGIN, MARGIN));
 		buttons.add(pickedUpButton);
 		buttons.add(deliveredButton);
 		buttons.add(problemButton);
-		buttons.add(refreshButton);
+		buttons.add(readButton);
 
 		// ---- Bottom: temperature readout and Log out ----
 		temperatureLabel = new JLabel("-");
@@ -626,85 +706,198 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	}
 
 	/**
-	 * Fills the job list with sample jobs while the app is offline.
+	 * Refills the job list from {@link #jobs}, keeping the same job selected if
+	 * it is still there.
 	 */
-	private void loadSampleJobs() {
-		jobStatuses.clear();
-		jobStatuses.put("J-104  Clinic A to Main lab", ASSIGNED);
-		jobStatuses.put("J-107  Pharmacy to Clinic B", ASSIGNED);
-		jobStatuses.put("J-111  Main lab to Clinic A", PICKED_UP);
-
+	private void refreshJobList() {
+		DriverJob selected = (DriverJob) jobBox.getSelectedItem();
 		jobBox.removeAllItems();
-		for (String job : jobStatuses.keySet()) {
+		for (DriverJob job : jobs.values()) {
 			jobBox.addItem(job);
 		}
-		readTemperature();
+		if (selected != null && jobs.containsKey(selected.id())) {
+			jobBox.setSelectedItem(jobs.get(selected.id()));
+		}
 		updateJobScreen();
 	}
 
 	/**
-	 * Shows the selected job's status and enables only the actions that are
-	 * allowed from that status.
+	 * Shows the selected job's status, range and latest reading, and enables only
+	 * the actions allowed from that status.
 	 */
 	private void updateJobScreen() {
-		String job = (String) jobBox.getSelectedItem();
-		String status = job == null ? null : jobStatuses.get(job);
+		DriverJob job = (DriverJob) jobBox.getSelectedItem();
+		JobStatus status = job == null ? null : job.status();
 
 		jobStatusLabel.setText("Status: " + (status == null ? "-" : status));
-		pickedUpButton.setEnabled(ASSIGNED.equals(status));
-		deliveredButton.setEnabled(PICKED_UP.equals(status));
-		problemButton.setEnabled(ASSIGNED.equals(status) || PICKED_UP.equals(status));
-		rangeLabel.setText(job == null ? "" : "(allowed 2 to 8 " + DEGREES_C + ")");
+		pickedUpButton.setEnabled(status == JobStatus.ASSIGNED);
+		deliveredButton.setEnabled(status == JobStatus.PICKED_UP);
+		problemButton.setEnabled(status == JobStatus.ASSIGNED || status == JobStatus.PICKED_UP);
+		readButton.setEnabled(status == JobStatus.PICKED_UP);
+		rangeLabel.setText(job == null ? ""
+				: String.format("(allowed %.0f to %.0f %s)", job.tempMin(), job.tempMax(), DEGREES_C));
+		Double reading = job == null ? null : lastReading.get(job.id());
+		temperatureLabel.setText(reading == null ? "-" : String.format("%.1f %s", reading, DEGREES_C));
 	}
 
 	/**
-	 * Sets a new sample temperature reading while the app is offline.
+	 * Takes a simulated cooler reading for every job in transit and sends each to
+	 * the server: mostly within 3 to 7 degrees, now and then too warm.
 	 */
-	private void readTemperature() {
-		double celsius = 3 + random.nextDouble() * 4;
-		temperatureLabel.setText(String.format("%.1f %s", celsius, DEGREES_C));
-	}
-
-	/**
-	 * Changes the selected job's status and reports it in the status bar.
-	 *
-	 * @param newStatus the job's new status
-	 * @param message   status bar text, e.g. "picked up"
-	 */
-	private void setJobStatus(String newStatus, String message) {
-		String job = (String) jobBox.getSelectedItem();
-		if (job == null) {
+	private void takeReadings() {
+		if (connection == null) {
 			return;
 		}
-		jobStatuses.put(job, newStatus);
+		for (DriverJob job : jobs.values()) {
+			if (job.status() == JobStatus.PICKED_UP) {
+				double celsius = random.nextInt(12) == 0 ? 9 + random.nextDouble() * 2 : 3 + random.nextDouble() * 4;
+				lastReading.put(job.id(), celsius);
+				connection.sendReading(job.id(), celsius);
+			}
+		}
 		updateJobScreen();
-		statusLabel.setText(jobId(job) + " " + message + " (offline)");
 	}
 
 	/**
-	 * Asks the driver to describe a problem, then marks the selected job.
+	 * Sends a status change for the selected job. The action buttons stay off
+	 * until the server answers with the updated job or a refusal.
+	 *
+	 * @param next the new status
+	 * @param note detail for the custody trail, may be empty
+	 */
+	private void sendEvent(JobStatus next, String note) {
+		DriverJob job = (DriverJob) jobBox.getSelectedItem();
+		if (job == null || connection == null) {
+			return;
+		}
+		pickedUpButton.setEnabled(false);
+		deliveredButton.setEnabled(false);
+		problemButton.setEnabled(false);
+		connection.sendEvent(job.id(), next, note);
+		statusLabel.setText("Sending " + next + " for J-" + job.id() + "...");
+	}
+
+	/**
+	 * Asks the driver to describe a problem, then reports it for the selected job.
 	 */
 	private void reportProblem() {
-		String job = (String) jobBox.getSelectedItem();
+		DriverJob job = (DriverJob) jobBox.getSelectedItem();
 		if (job == null) {
 			return;
 		}
-		String note = JOptionPane.showInputDialog(this, "Describe the problem with " + jobId(job) + ":",
+		String note = JOptionPane.showInputDialog(this, "Describe the problem with J-" + job.id() + ":",
 				"Report problem", JOptionPane.WARNING_MESSAGE);
 		if (note == null || note.isBlank()) {
 			return;
 		}
-		setJobStatus(EXCEPTION, "problem reported: " + note.trim());
+		sendEvent(JobStatus.EXCEPTION, note.trim());
 	}
 
 	/**
-	 * Returns the job ID part of a job list entry, e.g. "J-104".
-	 *
-	 * @param job a job list entry
-	 * @return the job ID
+	 * Handles messages from the dispatch server. Each method runs on the
+	 * connection's reader thread, so it hands its work to the Swing event thread.
+	 * Messages from a connection that has since been closed are ignored.
 	 */
-	private String jobId(String job) {
-		return job.split("\\s+")[0];
+	private final class ServerEvents implements DriverConnection.Listener {
+
+		/** The connection these messages come from. */
+		private final DriverConnection source;
+
+		/**
+		 * @param source the connection these messages come from
+		 */
+		ServerEvents(DriverConnection source) {
+			this.source = source;
+		}
+
+		/**
+		 * Runs work on the event thread if this connection is still the current one.
+		 *
+		 * @param work the work
+		 */
+		private void onEventThread(Runnable work) {
+			EventQueue.invokeLater(() -> {
+				if (connection == source) {
+					work.run();
+				}
+			});
+		}
+
+		@Override
+		public void welcome(String driverName) {
+			onEventThread(() -> {
+				setConnected(true);
+				sensorTimer.start();
+				showCard(JOB_CARD, "Logged in as " + driverName);
+				headerLabel.setText("DeliverAid Driver: " + driverName);
+			});
+		}
+
+		@Override
+		public void denied(String reason) {
+			onEventThread(() -> {
+				logOut("Not connected");
+				JOptionPane.showMessageDialog(DriverClientFrame.this, reason, "Log in", JOptionPane.WARNING_MESSAGE);
+			});
+		}
+
+		@Override
+		public void job(DriverJob job) {
+			onEventThread(() -> {
+				boolean isNew = !jobs.containsKey(job.id());
+				jobs.put(job.id(), job);
+				refreshJobList();
+				if (isNew) {
+					statusLabel.setText("New job: " + job);
+				}
+			});
+		}
+
+		@Override
+		public void removed(int jobId) {
+			onEventThread(() -> {
+				jobs.remove(jobId);
+				lastReading.remove(jobId);
+				refreshJobList();
+				statusLabel.setText("J-" + jobId + " removed from your list");
+			});
+		}
+
+		@Override
+		public void acknowledged(int jobId, JobStatus status) {
+			onEventThread(() -> statusLabel.setText("J-" + jobId + " recorded as " + status));
+		}
+
+		@Override
+		public void refused(String reason) {
+			onEventThread(() -> {
+				updateJobScreen();
+				statusLabel.setText("Not recorded");
+				JOptionPane.showMessageDialog(DriverClientFrame.this, reason, "Not recorded",
+						JOptionPane.WARNING_MESSAGE);
+			});
+		}
+
+		@Override
+		public void alert(int jobId, double celsius, double min, double max) {
+			onEventThread(() -> {
+				String text = String.format("J-%d is at %.1f %s, outside %.0f to %.0f %s. Check the cooler.", jobId,
+						celsius, DEGREES_C, min, max, DEGREES_C);
+				statusLabel.setText("ALERT: " + text);
+				JOptionPane.showMessageDialog(DriverClientFrame.this, text, "Temperature alert",
+						JOptionPane.WARNING_MESSAGE);
+			});
+		}
+
+		@Override
+		public void disconnected() {
+			onEventThread(() -> {
+				logOut("Connection to the server was lost");
+				JOptionPane.showMessageDialog(DriverClientFrame.this,
+						"The connection to the server was lost. Log in again.", "Disconnected",
+						JOptionPane.WARNING_MESSAGE);
+			});
+		}
 	}
 
 	/**
@@ -738,6 +931,10 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		int answer = JOptionPane.showConfirmDialog(this, "Exit DeliverAid Driver?", "Confirm exit",
 				JOptionPane.YES_NO_OPTION);
 		if (answer == JOptionPane.YES_OPTION) {
+			sensorTimer.stop();
+			if (connection != null) {
+				connection.close();
+			}
 			dispose();
 			System.exit(0);
 		}
@@ -753,13 +950,7 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 	public void actionPerformed(ActionEvent e) {
 		switch (e.getActionCommand()) {
 		case CMD_LOGIN -> logIn();
-		case CMD_LOGOUT -> {
-			pinField.setText("");
-			updateLoginProgress();
-			jobBox.removeAllItems();
-			setConnected(false);
-			showCard(LOGIN_CARD, "Not connected");
-		}
+		case CMD_LOGOUT -> logOut("Logged out");
 		case CMD_EXIT -> confirmExit();
 		case CMD_LIGHT -> {
 			dark = false;
@@ -774,13 +965,10 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 				"DeliverAid Driver\nReports pickups, deliveries and problems to the dispatcher.\nBy James Lee",
 				"About", JOptionPane.INFORMATION_MESSAGE);
 		case CMD_SELECT_JOB -> updateJobScreen();
-		case CMD_PICKED_UP -> setJobStatus(PICKED_UP, "picked up");
-		case CMD_DELIVERED -> setJobStatus(DELIVERED, "delivered");
+		case CMD_PICKED_UP -> sendEvent(JobStatus.PICKED_UP, "");
+		case CMD_DELIVERED -> sendEvent(JobStatus.DELIVERED, "");
 		case CMD_PROBLEM -> reportProblem();
-		case CMD_REFRESH -> {
-			readTemperature();
-			statusLabel.setText("Refreshed (offline)");
-		}
+		case CMD_READ, CMD_SENSOR -> takeReadings();
 		default -> System.err.println("Unknown command: " + e.getActionCommand());
 		}
 	}
