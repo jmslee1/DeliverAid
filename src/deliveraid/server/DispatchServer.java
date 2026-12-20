@@ -221,6 +221,18 @@ public class DispatchServer {
 	}
 
 	/**
+	 * Tells a driver that a job was deleted.
+	 *
+	 * @param jobId    the deleted job
+	 * @param driverId its driver, or null
+	 */
+	public void removeJob(int jobId, Integer driverId) {
+		if (driverId != null) {
+			send(driverId, Protocol.line(Protocol.REMOVE, jobId));
+		}
+	}
+
+	/**
 	 * Warns a job's driver that a reading was out of range.
 	 *
 	 * @param job     the job

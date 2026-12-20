@@ -329,6 +329,9 @@ public class DeliverAidView {
 	/** Assigns the chosen driver to the selected job. */
 	private Button assignButton;
 
+	/** Names the drivers connected to the dispatch server. */
+	private Label onlineLabel;
+
 	/** Selected job's chain-of-custody events, oldest first. */
 	private ListView<CustodyEvent> custodyList;
 
@@ -746,13 +749,15 @@ public class DeliverAidView {
 		HBox.setHgrow(assignDriverBox, Priority.ALWAYS);
 		assignButton = new Button(text("button.assign"));
 		HBox assignRow = new HBox(8, assignDriverBox, assignButton);
+		onlineLabel = new Label(text("label.online") + " " + text("label.nobody"));
 
 		custodyList = new ListView<>();
 		custodyList.setPlaceholder(new Label(text("placeholder.custody")));
 		VBox.setVgrow(custodyList, Priority.ALWAYS);
 
 		VBox centre = new VBox(10, heading(text("heading.jobDetails")), details,
-				heading(text("heading.assignDriver")), assignRow, heading(text("heading.custody")), custodyList);
+				heading(text("heading.assignDriver")), assignRow, onlineLabel, heading(text("heading.custody")),
+				custodyList);
 		centre.setPadding(new Insets(10));
 
 		// ---- Right: helper buttons ----
@@ -1357,5 +1362,9 @@ public class DeliverAidView {
 
 	public Label getAlertLabel() {
 		return alertLabel;
+	}
+
+	public Label getOnlineLabel() {
+		return onlineLabel;
 	}
 }

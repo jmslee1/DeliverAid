@@ -6,6 +6,7 @@
 package deliveraid.app;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URL;
 import java.text.MessageFormat;
 import java.time.LocalDate;
@@ -17,8 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -34,6 +37,9 @@ import deliveraid.model.JobStatus;
 import deliveraid.model.Location;
 import deliveraid.model.RoutePlanner;
 import deliveraid.model.TempReading;
+import deliveraid.server.DispatchListener;
+import deliveraid.server.DispatchServer;
+import deliveraid.server.TelemetryListener;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
@@ -91,6 +97,16 @@ public class DeliverAidController {
 		t.setDaemon(true);
 		return t;
 	});
+
+	/**
+	 * The server driver apps connect to. Its listeners are called on network
+	 * threads, so each hands its work to the JavaFX thread with
+	 * Platform.runLater.
+	 */
+	private final DispatchServer server = new DispatchServer();
+
+	/** Names of the drivers connected now, by driver ID. JavaFX thread only. */
+	private final Map<Integer, String> onlineDrivers = new TreeMap<>();
 
 	/** The main window. */
 	private Stage stage;
@@ -155,7 +171,78 @@ public class DeliverAidController {
 		inBackground(model::loadAll, snapshot -> {
 			model.apply(snapshot);
 			view.setStatus(view.text("status.ready"));
+			startServer();
 		});
+	}
+
+	// ======================= Dispatch server ======================= //
+
+	/**
+	 * Starts the dispatch server and connects its events to the screen. If a port
+	 * is taken, for example by another copy of the server, the console still
+	 * works but drivers cannot connect.
+	 */
+	private void startServer() {
+		server.addListener(new DispatchListener() {
+			@Override
+			public void driverOnline(Driver driver) {
+				Platform.runLater(() -> {
+					onlineDrivers.put(driver.getId(), driver.getName());
+					showOnlineDrivers();
+					view.setStatus(format("msg.driverOnline", driver.getName()));
+				});
+			}
+
+			@Override
+			public void driverOffline(Driver driver) {
+				Platform.runLater(() -> {
+					onlineDrivers.remove(driver.getId());
+					showOnlineDrivers();
+					view.setStatus(format("msg.driverOffline", driver.getName()));
+				});
+			}
+
+			@Override
+			public void jobChanged(Transition t) {
+				Platform.runLater(() -> {
+					Job selected = selectedDispatchJob();
+					model.applyTransition(t);
+					if (selected != null) {
+						reselect(selected.getId());
+					}
+					view.setStatus(format("msg.driverEvent", t.event().getActor(), t.job(), t.job().getStatus()));
+				});
+			}
+		});
+		server.getTelemetry().addListener(new TelemetryListener() {
+			@Override
+			public void onReading(TempReading reading) {
+				Platform.runLater(() -> showReading(reading.getJobId(), reading));
+			}
+
+			@Override
+			public void onExcursion(Job job, TempReading reading) {
+				Platform.runLater(() -> {
+					String text = format("msg.excursion", job, String.format("%.1f", reading.getCelsius()),
+							String.format("%.0f", job.getTempMin()), String.format("%.0f", job.getTempMax()));
+					view.getAlertLabel().setText(text);
+					view.setStatus(text);
+				});
+			}
+		});
+		try {
+			server.start();
+			view.setStatus(format("msg.serverOn", String.valueOf(server.getPort())));
+		} catch (IOException e) {
+			view.setStatus(format("msg.serverOff", e.getMessage()));
+		}
+	}
+
+	/** Lists the connected drivers under the Assign drop-down. */
+	private void showOnlineDrivers() {
+		String names = onlineDrivers.isEmpty() ? view.text("label.nobody")
+				: String.join(", ", onlineDrivers.values());
+		view.getOnlineLabel().setText(view.text("label.online") + " " + names);
 	}
 
 	// ======================= View setup ======================= //
@@ -465,7 +552,13 @@ public class DeliverAidController {
 		j.setTempMin(view.getJobTempMinSpinner().getValue());
 		j.setTempMax(view.getJobTempMaxSpinner().getValue());
 		j.setTdgExpiry(view.getJobTdgExpiry().getValue());
-		inBackground(() -> model.storeJob(j), saved -> {
+		inBackground(() -> {
+			Transition saved = model.storeJob(j);
+			if (saved.job().getDriverId() != null) {
+				server.pushJob(saved.job(), saved.job().getDriverId());
+			}
+			return saved;
+		}, saved -> {
 			model.applyTransition(saved);
 			clearJobForm();
 			status("msg.saved");
@@ -475,7 +568,10 @@ public class DeliverAidController {
 	private void deleteJob() {
 		Job selected = view.getJobTable().getSelectionModel().getSelectedItem();
 		if (selected != null && confirmDelete(selected.toString())) {
-			runInBackground(() -> model.removeJob(selected), () -> {
+			runInBackground(() -> {
+				model.removeJob(selected);
+				server.removeJob(selected.getId(), selected.getDriverId());
+			}, () -> {
 				model.dropJob(selected.getId());
 				clearJobForm();
 				status("msg.deleted");
@@ -565,7 +661,12 @@ public class DeliverAidController {
 			error("err.selectDriver");
 			return;
 		}
-		inBackground(() -> model.storeAssign(job.getId(), driver), t -> {
+		Integer previous = job.getDriverId();
+		inBackground(() -> {
+			Transition t = model.storeAssign(job.getId(), driver);
+			server.pushJob(t.job(), previous);
+			return t;
+		}, t -> {
 			model.applyTransition(t);
 			reselect(job.getId());
 			status("msg.assigned");
@@ -584,7 +685,12 @@ public class DeliverAidController {
 			error("err.selectJob");
 			return;
 		}
-		inBackground(() -> model.storeAdvance(job.getId(), next, DeliverAidModel.DISPATCHER, note), t -> {
+		Integer previous = job.getDriverId();
+		inBackground(() -> {
+			Transition t = model.storeAdvance(job.getId(), next, DeliverAidModel.DISPATCHER, note);
+			server.pushJob(t.job(), previous);
+			return t;
+		}, t -> {
 			model.applyTransition(t);
 			reselect(job.getId());
 			view.getAlertLabel().setText("");
@@ -723,6 +829,7 @@ public class DeliverAidController {
 		scene.setRoot(view.getRoot());
 		view.prepareScreens();
 		view.show(screen);
+		showOnlineDrivers();
 		stage.setTitle(view.text("app.title"));
 	}
 
@@ -888,6 +995,11 @@ public class DeliverAidController {
 			settings.setWidth(stage.getWidth());
 			settings.setHeight(stage.getHeight());
 			settings.save(AppSettings.FILE);
+			try {
+				server.stop();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
 			database.shutdown();
 			Platform.exit();
 		}
@@ -903,6 +1015,18 @@ public class DeliverAidController {
 
 	private void status(String key) {
 		view.setStatus(view.text(key));
+	}
+
+	/**
+	 * Fills a bundle message's {0}, {1}... placeholders. Pass numbers as text so
+	 * they are not reformatted, e.g. 5050 as "5,050".
+	 *
+	 * @param key  bundle key of the message
+	 * @param args the values
+	 * @return the finished message
+	 */
+	private String format(String key, Object... args) {
+		return MessageFormat.format(view.text(key), args);
 	}
 
 	// ======================= Parsing ======================= //
