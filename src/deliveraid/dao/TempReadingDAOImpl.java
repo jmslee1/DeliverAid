@@ -25,6 +25,12 @@ public class TempReadingDAOImpl implements TempReadingDAO {
 	/** Columns read for every reading query. */
 	private static final String COLUMNS = "id, job_id, driver_id, celsius, time";
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public TempReadingDAOImpl() {
+	}
+
 	@Override
 	public TempReading insert(TempReading r) throws SQLException {
 		try (Connection c = DBConnection.getInstance().getConnection();

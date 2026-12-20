@@ -40,6 +40,12 @@ public class JobDAOImpl implements JobDAO {
 	/** Writes custody events inside the job transactions. */
 	private final CustodyEventDAOImpl events = new CustodyEventDAOImpl();
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public JobDAOImpl() {
+	}
+
 	@Override
 	public List<Job> findAll() throws SQLException {
 		List<Job> result = new ArrayList<>();
@@ -275,6 +281,8 @@ public class JobDAOImpl implements JobDAO {
 	}
 
 	/**
+	 * Returns the current time, without fractions of a second.
+	 *
 	 * @return the current time, without fractions of a second
 	 */
 	static LocalDateTime now() {

@@ -18,7 +18,11 @@ public interface TelemetrySource {
 	/** Starts receiving on the source's own thread. */
 	void start();
 
-	/** @return the UDP port actually opened */
+	/**
+	 * Returns the UDP port actually opened.
+	 *
+	 * @return the UDP port actually opened
+	 */
 	int getPort();
 
 	/** Stops receiving and closes the port. */

@@ -17,6 +17,8 @@ public final class ProducerConsumerDemo {
 	}
 
 	/**
+	 * Runs the program.
+	 *
 	 * @param args not used
 	 * @throws InterruptedException if the main thread is interrupted
 	 */

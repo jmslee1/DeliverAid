@@ -45,28 +45,52 @@ public final class DriverConnection {
 	 */
 	public interface Listener {
 
-		/** @param driverName login accepted for this driver */
+		/**
+		 * The server accepted the login.
+		 *
+		 * @param driverName login accepted for this driver
+		 */
 		void welcome(String driverName);
 
-		/** @param reason login refused; the connection is closed */
+		/**
+		 * The server refused the login.
+		 *
+		 * @param reason login refused; the connection is closed
+		 */
 		void denied(String reason);
 
-		/** @param job a job to add or update */
+		/**
+		 * The server sent a job to add or update.
+		 *
+		 * @param job a job to add or update
+		 */
 		void job(DriverJob job);
 
-		/** @param jobId a job to take off the list */
+		/**
+		 * The server took a job off the driver's list.
+		 *
+		 * @param jobId a job to take off the list
+		 */
 		void removed(int jobId);
 
 		/**
+		 * The server recorded an event.
+		 *
 		 * @param jobId  the job
 		 * @param status the status the server recorded
 		 */
 		void acknowledged(int jobId, JobStatus status);
 
-		/** @param reason why the server refused an event */
+		/**
+		 * The server refused an event.
+		 *
+		 * @param reason why the server refused an event
+		 */
 		void refused(String reason);
 
 		/**
+		 * The server reported a reading outside the job's range.
+		 *
 		 * @param jobId   the job
 		 * @param celsius the reading that was out of range
 		 * @param min     lowest allowed
@@ -99,6 +123,14 @@ public final class DriverConnection {
 	private volatile boolean closing;
 
 	/**
+	 * Creates an unconnected link: set a listener, then call {@link #open}.
+	 */
+	public DriverConnection() {
+	}
+
+	/**
+	 * Sets the listener.
+	 *
 	 * @param listener to be told about server messages; set before {@link #open}
 	 */
 	public void setListener(Listener listener) {

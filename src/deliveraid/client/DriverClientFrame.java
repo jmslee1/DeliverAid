@@ -828,6 +828,8 @@ public final class DriverClientFrame extends JFrame implements ActionListener {
 		private final DriverConnection source;
 
 		/**
+		 * Server events.
+		 *
 		 * @param source the connection these messages come from
 		 */
 		ServerEvents(DriverConnection source) {

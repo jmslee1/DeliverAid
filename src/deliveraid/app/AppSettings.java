@@ -14,6 +14,8 @@ import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import deliveraid.dao.DataFolder;
+
 /**
  * The console's display choices, saved with Java serialization when the app
  * closes and restored when it starts.
@@ -28,8 +30,8 @@ public class AppSettings implements Serializable {
 	 */
 	private static final long serialVersionUID = 1L;
 
-	/** File the settings are saved in, in the working folder. */
-	public static final Path FILE = Path.of("deliveraid.settings");
+	/** File the settings are saved in, in the {@link DataFolder}. */
+	public static final Path FILE = DataFolder.file("deliveraid.settings");
 
 	/** Language code: "en" or "fr". */
 	private String language = "en";
@@ -54,6 +56,12 @@ public class AppSettings implements Serializable {
 	 * it describes this run only.
 	 */
 	private transient String source = "defaults";
+
+	/**
+	 * Creates the default settings.
+	 */
+	public AppSettings() {
+	}
 
 	/**
 	 * Loads the settings file. A missing, unreadable or corrupt file gives the
@@ -90,55 +98,119 @@ public class AppSettings implements Serializable {
 		}
 	}
 
+	/**
+	 * Returns the language code, "en" or "fr".
+	 *
+	 * @return the language code, "en" or "fr"
+	 */
 	public String getLanguage() {
 		return language;
 	}
 
+	/**
+	 * Sets the language.
+	 *
+	 * @param language the language code, "en" or "fr"
+	 */
 	public void setLanguage(String language) {
 		this.language = language;
 	}
 
+	/**
+	 * Returns true for the dark theme, false for the light one.
+	 *
+	 * @return true for the dark theme, false for the light one
+	 */
 	public boolean isDark() {
 		return dark;
 	}
 
+	/**
+	 * Sets the theme.
+	 *
+	 * @param dark true for the dark theme, false for the light one
+	 */
 	public void setDark(boolean dark) {
 		this.dark = dark;
 	}
 
+	/**
+	 * Returns true for the Caspian look, false for Modena.
+	 *
+	 * @return true for the Caspian look, false for Modena
+	 */
 	public boolean isCaspian() {
 		return caspian;
 	}
 
+	/**
+	 * Sets the look.
+	 *
+	 * @param caspian true for the Caspian look, false for Modena
+	 */
 	public void setCaspian(boolean caspian) {
 		this.caspian = caspian;
 	}
 
+	/**
+	 * Returns true if the toolbar is shown.
+	 *
+	 * @return true if the toolbar is shown
+	 */
 	public boolean isToolBarVisible() {
 		return toolBarVisible;
 	}
 
+	/**
+	 * Shows or hides the toolbar.
+	 *
+	 * @param toolBarVisible true to show the toolbar
+	 */
 	public void setToolBarVisible(boolean toolBarVisible) {
 		this.toolBarVisible = toolBarVisible;
 	}
 
+	/**
+	 * Returns the window width in pixels.
+	 *
+	 * @return the window width in pixels
+	 */
 	public double getWidth() {
 		return width;
 	}
 
+	/**
+	 * Sets the window width.
+	 *
+	 * @param width the window width in pixels
+	 */
 	public void setWidth(double width) {
 		this.width = width;
 	}
 
+	/**
+	 * Returns the window height in pixels.
+	 *
+	 * @return the window height in pixels
+	 */
 	public double getHeight() {
 		return height;
 	}
 
+	/**
+	 * Sets the window height.
+	 *
+	 * @param height the window height in pixels
+	 */
 	public void setHeight(double height) {
 		this.height = height;
 	}
 
-	/** @return "defaults", or the file the settings were loaded from */
+	/**
+	 * Returns "defaults", or the file the settings were loaded from.
+	 *
+	 * @return "defaults", or the file the settings were loaded from
+	 */
 	public String getSource() {
 		return source == null ? "defaults" : source;
 	}

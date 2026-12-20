@@ -21,8 +21,8 @@ import java.sql.Statement;
  */
 public final class DBConnection {
 
-	/** Database file used by the app, created in the working folder. */
-	public static final String DEFAULT_URL = "jdbc:sqlite:deliveraid.db";
+	/** Name of the database file, kept in the {@link DataFolder}. */
+	public static final String DB_FILE = "deliveraid.db";
 
 	/** In-memory database shared by every connection; used by tests. */
 	public static final String MEMORY_URL = "jdbc:sqlite:file:deliveraid_test?mode=memory&cache=shared";
@@ -52,6 +52,15 @@ public final class DBConnection {
 	}
 
 	/**
+	 * Returns the address of the app's database file in the data folder.
+	 *
+	 * @return the JDBC URL
+	 */
+	public static String defaultUrl() {
+		return "jdbc:sqlite:" + DataFolder.file(DB_FILE);
+	}
+
+	/**
 	 * Returns the one instance, opening the app's database on first use.
 	 *
 	 * @return the instance
@@ -59,7 +68,7 @@ public final class DBConnection {
 	 */
 	public static synchronized DBConnection getInstance() throws SQLException {
 		if (instance == null) {
-			instance = new DBConnection(DEFAULT_URL);
+			instance = new DBConnection(defaultUrl());
 		}
 		return instance;
 	}

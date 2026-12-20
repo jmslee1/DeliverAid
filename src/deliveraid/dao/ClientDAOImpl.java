@@ -22,6 +22,12 @@ import deliveraid.model.Client;
  */
 public class ClientDAOImpl implements ClientDAO {
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public ClientDAOImpl() {
+	}
+
 	@Override
 	public List<Client> findAll() throws SQLException {
 		String sql = "SELECT id, name, type, phone FROM client ORDER BY name";

@@ -47,6 +47,8 @@ public final class NetworkDemo {
 	}
 
 	/**
+	 * Runs the program.
+	 *
 	 * @param args not used
 	 * @throws Exception if the database or a socket fails
 	 */

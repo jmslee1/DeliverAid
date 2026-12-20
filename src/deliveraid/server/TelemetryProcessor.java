@@ -56,6 +56,14 @@ public class TelemetryProcessor {
 	private volatile boolean running;
 
 	/**
+	 * Creates a stopped processor; {@link #start()} begins storing readings.
+	 */
+	public TelemetryProcessor() {
+	}
+
+	/**
+	 * Adds a listener.
+	 *
 	 * @param listener to be told about readings and excursions
 	 */
 	public void addListener(TelemetryListener listener) {
@@ -107,7 +115,11 @@ public class TelemetryProcessor {
 		}
 	}
 
-	/** @return how many readings are waiting */
+	/**
+	 * Returns how many readings are waiting.
+	 *
+	 * @return how many readings are waiting
+	 */
 	public int pending() {
 		return queue.size();
 	}

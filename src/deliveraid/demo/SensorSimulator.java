@@ -39,6 +39,8 @@ public class SensorSimulator implements Runnable {
 	private volatile boolean running = true;
 
 	/**
+	 * Sensor simulator.
+	 *
 	 * @param buffer     where readings go
 	 * @param driverId   the sensor's driver
 	 * @param intervalMs time between readings

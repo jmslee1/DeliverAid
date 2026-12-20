@@ -25,6 +25,8 @@ final class DbTime {
 	}
 
 	/**
+	 * Returns its stored text, or null.
+	 *
 	 * @param t a date and time, may be null
 	 * @return its stored text, or null
 	 */
@@ -33,6 +35,8 @@ final class DbTime {
 	}
 
 	/**
+	 * Returns the date and time, or null.
+	 *
 	 * @param s stored text, may be null
 	 * @return the date and time, or null
 	 */
@@ -41,6 +45,8 @@ final class DbTime {
 	}
 
 	/**
+	 * Returns its stored text, e.g. 2026-12-17, or null.
+	 *
 	 * @param d a date, may be null
 	 * @return its stored text, e.g. 2026-12-17, or null
 	 */
@@ -49,6 +55,8 @@ final class DbTime {
 	}
 
 	/**
+	 * Returns the date, or null.
+	 *
 	 * @param s stored text, may be null
 	 * @return the date, or null
 	 */

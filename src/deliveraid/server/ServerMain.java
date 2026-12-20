@@ -25,6 +25,8 @@ public final class ServerMain {
 	}
 
 	/**
+	 * Runs the program.
+	 *
 	 * @param args not used
 	 * @throws Exception if a port cannot be opened
 	 */

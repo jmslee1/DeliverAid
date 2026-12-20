@@ -75,7 +75,11 @@ public class TelemetryBuffer {
 		return result;
 	}
 
-	/** @return how many readings are waiting */
+	/**
+	 * Returns how many readings are waiting.
+	 *
+	 * @return how many readings are waiting
+	 */
 	public synchronized int size() {
 		return count;
 	}

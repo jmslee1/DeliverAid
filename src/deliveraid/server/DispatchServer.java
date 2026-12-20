@@ -125,13 +125,19 @@ public class DispatchServer {
 	}
 
 	/**
+	 * Adds a listener.
+	 *
 	 * @param listener to be told about logins, logouts and job changes
 	 */
 	public void addListener(DispatchListener listener) {
 		listeners.add(listener);
 	}
 
-	/** @return the processor that stores this server's readings */
+	/**
+	 * Returns the processor that stores this server's readings.
+	 *
+	 * @return the processor that stores this server's readings
+	 */
 	public TelemetryProcessor getTelemetry() {
 		return telemetry;
 	}
@@ -193,17 +199,27 @@ public class DispatchServer {
 		telemetry.stop(2000);
 	}
 
-	/** @return the TCP port actually opened */
+	/**
+	 * Returns the TCP port actually opened.
+	 *
+	 * @return the TCP port actually opened
+	 */
 	public int getPort() {
 		return serverSocket.getLocalPort();
 	}
 
-	/** @return the UDP port actually opened */
+	/**
+	 * Returns the UDP port actually opened.
+	 *
+	 * @return the UDP port actually opened
+	 */
 	public int getTelemetryPort() {
 		return receiver.getPort();
 	}
 
 	/**
+	 * Returns true if the driver is logged in now.
+	 *
 	 * @param driverId the driver
 	 * @return true if the driver is logged in now
 	 */

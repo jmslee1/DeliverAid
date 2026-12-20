@@ -49,6 +49,8 @@ final class ClientHandler implements Runnable {
 	private volatile Driver driver;
 
 	/**
+	 * Client handler.
+	 *
 	 * @param socket the accepted connection
 	 * @param server the server
 	 */
@@ -57,7 +59,11 @@ final class ClientHandler implements Runnable {
 		this.server = server;
 	}
 
-	/** @return the logged-in driver, or null before login */
+	/**
+	 * Returns the logged-in driver, or null before login.
+	 *
+	 * @return the logged-in driver, or null before login
+	 */
 	Driver getDriver() {
 		return driver;
 	}

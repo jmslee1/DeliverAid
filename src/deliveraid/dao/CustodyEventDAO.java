@@ -19,12 +19,16 @@ import deliveraid.model.CustodyEvent;
 public interface CustodyEventDAO {
 
 	/**
+	 * Returns every custody event, oldest first.
+	 *
 	 * @return every custody event, oldest first
 	 * @throws SQLException if the query fails
 	 */
 	List<CustodyEvent> findAll() throws SQLException;
 
 	/**
+	 * Returns that job's events, oldest first.
+	 *
 	 * @param jobId a job
 	 * @return that job's events, oldest first
 	 * @throws SQLException if the query fails

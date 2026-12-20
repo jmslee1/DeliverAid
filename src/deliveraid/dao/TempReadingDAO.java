@@ -18,6 +18,8 @@ import deliveraid.model.TempReading;
 public interface TempReadingDAO {
 
 	/**
+	 * Returns the same reading, now with its generated ID.
+	 *
 	 * @param reading the reading, with ID 0
 	 * @return the same reading, now with its generated ID
 	 * @throws SQLException if the insert fails
@@ -25,6 +27,8 @@ public interface TempReadingDAO {
 	TempReading insert(TempReading reading) throws SQLException;
 
 	/**
+	 * Returns that job's readings, oldest first.
+	 *
 	 * @param jobId a job
 	 * @return that job's readings, oldest first
 	 * @throws SQLException if the query fails
@@ -32,6 +36,8 @@ public interface TempReadingDAO {
 	List<TempReading> findByJob(int jobId) throws SQLException;
 
 	/**
+	 * Returns the job's most recent reading, or null if it has none.
+	 *
 	 * @param jobId a job
 	 * @return the job's most recent reading, or null if it has none
 	 * @throws SQLException if the query fails

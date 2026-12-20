@@ -21,12 +21,16 @@ import deliveraid.model.JobStatus;
 public interface JobDAO {
 
 	/**
+	 * Returns every job, ordered by pickup time.
+	 *
 	 * @return every job, ordered by pickup time
 	 * @throws SQLException if the query fails
 	 */
 	List<Job> findAll() throws SQLException;
 
 	/**
+	 * Returns the job, or null if there is none.
+	 *
 	 * @param id a job ID
 	 * @return the job, or null if there is none
 	 * @throws SQLException if the query fails
@@ -83,6 +87,8 @@ public interface JobDAO {
 			throws DeliverAidException, SQLException;
 
 	/**
+	 * Returns how many jobs are for that client.
+	 *
 	 * @param clientId a client
 	 * @return how many jobs are for that client
 	 * @throws SQLException if the query fails
@@ -90,6 +96,8 @@ public interface JobDAO {
 	int countForClient(int clientId) throws SQLException;
 
 	/**
+	 * Returns how many jobs pick up from or drop off at that location.
+	 *
 	 * @param locationId a location
 	 * @return how many jobs pick up from or drop off at that location
 	 * @throws SQLException if the query fails
@@ -97,6 +105,8 @@ public interface JobDAO {
 	int countForLocation(int locationId) throws SQLException;
 
 	/**
+	 * Returns how many jobs not yet delivered are assigned to that driver.
+	 *
 	 * @param driverId a driver
 	 * @return how many jobs not yet delivered are assigned to that driver
 	 * @throws SQLException if the query fails

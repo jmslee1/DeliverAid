@@ -125,32 +125,63 @@ public class DeliverAidModel {
 
 	// ======================= Lists ======================= //
 
-	/** @return all clients */
+	/**
+	 * Creates an empty model. {@link #loadAll()} then reads the data on a
+	 * background thread, and {@link #apply} shows it.
+	 */
+	public DeliverAidModel() {
+	}
+
+	/**
+	 * Returns all clients.
+	 *
+	 * @return all clients
+	 */
 	public ObservableList<Client> getClients() {
 		return clients;
 	}
 
-	/** @return all locations */
+	/**
+	 * Returns all locations.
+	 *
+	 * @return all locations
+	 */
 	public ObservableList<Location> getLocations() {
 		return locations;
 	}
 
-	/** @return all drivers */
+	/**
+	 * Returns all drivers.
+	 *
+	 * @return all drivers
+	 */
 	public ObservableList<Driver> getDrivers() {
 		return drivers;
 	}
 
-	/** @return active drivers only; updates as drivers change */
+	/**
+	 * Returns active drivers only; updates as drivers change.
+	 *
+	 * @return active drivers only; updates as drivers change
+	 */
 	public ObservableList<Driver> getActiveDrivers() {
 		return activeDrivers;
 	}
 
-	/** @return all jobs */
+	/**
+	 * Returns all jobs.
+	 *
+	 * @return all jobs
+	 */
 	public ObservableList<Job> getJobs() {
 		return jobs;
 	}
 
-	/** @return jobs not yet delivered; updates as jobs change */
+	/**
+	 * Returns jobs not yet delivered; updates as jobs change.
+	 *
+	 * @return jobs not yet delivered; updates as jobs change
+	 */
 	public ObservableList<Job> getOpenJobs() {
 		return openJobs;
 	}
@@ -168,6 +199,8 @@ public class DeliverAidModel {
 	// ======================= Lookups (JavaFX thread) ======================= //
 
 	/**
+	 * Returns the client, or null.
+	 *
 	 * @param id client ID
 	 * @return the client, or null
 	 */
@@ -176,6 +209,8 @@ public class DeliverAidModel {
 	}
 
 	/**
+	 * Returns the location, or null.
+	 *
 	 * @param id location ID
 	 * @return the location, or null
 	 */
@@ -184,6 +219,8 @@ public class DeliverAidModel {
 	}
 
 	/**
+	 * Returns the driver, or null.
+	 *
 	 * @param id driver ID, may be null
 	 * @return the driver, or null
 	 */
@@ -195,6 +232,8 @@ public class DeliverAidModel {
 	}
 
 	/**
+	 * Returns the job, or null.
+	 *
 	 * @param id job ID
 	 * @return the job, or null
 	 */
@@ -269,12 +308,20 @@ public class DeliverAidModel {
 		clientDao.delete(c.getId());
 	}
 
-	/** @param c a stored client to add or replace in the list. JavaFX thread. */
+	/**
+	 * Put client.
+	 *
+	 * @param c a stored client to add or replace in the list. JavaFX thread.
+	 */
 	public void putClient(Client c) {
 		put(clients, c, c.getId(), Client::getId);
 	}
 
-	/** @param id a deleted client to remove from the list. JavaFX thread. */
+	/**
+	 * Drop client.
+	 *
+	 * @param id a deleted client to remove from the list. JavaFX thread.
+	 */
 	public void dropClient(int id) {
 		clients.removeIf(c -> c.getId() == id);
 	}
@@ -314,12 +361,20 @@ public class DeliverAidModel {
 		locationDao.delete(l.getId());
 	}
 
-	/** @param l a stored location to add or replace in the list. JavaFX thread. */
+	/**
+	 * Put location.
+	 *
+	 * @param l a stored location to add or replace in the list. JavaFX thread.
+	 */
 	public void putLocation(Location l) {
 		put(locations, l, l.getId(), Location::getId);
 	}
 
-	/** @param id a deleted location to remove from the list. JavaFX thread. */
+	/**
+	 * Drop location.
+	 *
+	 * @param id a deleted location to remove from the list. JavaFX thread.
+	 */
 	public void dropLocation(int id) {
 		locations.removeIf(l -> l.getId() == id);
 	}
@@ -360,12 +415,20 @@ public class DeliverAidModel {
 		driverDao.delete(d.getId());
 	}
 
-	/** @param d a stored driver to add or replace in the list. JavaFX thread. */
+	/**
+	 * Put driver.
+	 *
+	 * @param d a stored driver to add or replace in the list. JavaFX thread.
+	 */
 	public void putDriver(Driver d) {
 		put(drivers, d, d.getId(), Driver::getId);
 	}
 
-	/** @param id a deleted driver to remove from the list. JavaFX thread. */
+	/**
+	 * Drop driver.
+	 *
+	 * @param id a deleted driver to remove from the list. JavaFX thread.
+	 */
 	public void dropDriver(int id) {
 		drivers.removeIf(d -> d.getId() == id);
 	}
@@ -414,7 +477,11 @@ public class DeliverAidModel {
 		jobDao.delete(j.getId());
 	}
 
-	/** @param id a deleted job to remove from the list. JavaFX thread. */
+	/**
+	 * Drop job.
+	 *
+	 * @param id a deleted job to remove from the list. JavaFX thread.
+	 */
 	public void dropJob(int id) {
 		jobs.removeIf(j -> j.getId() == id);
 		custody.remove(id);

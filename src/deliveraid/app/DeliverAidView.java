@@ -1083,332 +1083,732 @@ public class DeliverAidView {
 		return currentScreen;
 	}
 
+	/**
+	 * File > New job: opens an empty job form. Shortcut Ctrl+N.
+	 *
+	 * @return the new job item
+	 */
 	public MenuItem getNewJobItem() {
 		return newJobItem;
 	}
 
+	/**
+	 * File > Export report: saves all jobs to a CSV file.
+	 *
+	 * @return the export item
+	 */
 	public MenuItem getExportItem() {
 		return exportItem;
 	}
 
+	/**
+	 * File > End shift: summarizes the day and offers to save the report.
+	 *
+	 * @return the end shift item
+	 */
 	public MenuItem getEndShiftItem() {
 		return endShiftItem;
 	}
 
+	/**
+	 * File > Exit: closes the application. Shortcut Ctrl+Q.
+	 *
+	 * @return the exit item
+	 */
 	public MenuItem getExitItem() {
 		return exitItem;
 	}
 
+	/**
+	 * Mode > Setup: shows the Setup screen.
+	 *
+	 * @return the setup item
+	 */
 	public MenuItem getSetupItem() {
 		return setupItem;
 	}
 
+	/**
+	 * Mode > Dispatch: shows the Dispatch screen.
+	 *
+	 * @return the dispatch item
+	 */
 	public MenuItem getDispatchItem() {
 		return dispatchItem;
 	}
 
+	/**
+	 * Language > English.
+	 *
+	 * @return the english item
+	 */
 	public RadioMenuItem getEnglishItem() {
 		return englishItem;
 	}
 
+	/**
+	 * Language > Français.
+	 *
+	 * @return the french item
+	 */
 	public RadioMenuItem getFrenchItem() {
 		return frenchItem;
 	}
 
+	/**
+	 * Look > Modena: the default JavaFX look.
+	 *
+	 * @return the modena item
+	 */
 	public RadioMenuItem getModenaItem() {
 		return modenaItem;
 	}
 
+	/**
+	 * Look > Caspian: the older JavaFX look.
+	 *
+	 * @return the caspian item
+	 */
 	public RadioMenuItem getCaspianItem() {
 		return caspianItem;
 	}
 
+	/**
+	 * Theme > Light.
+	 *
+	 * @return the light item
+	 */
 	public RadioMenuItem getLightItem() {
 		return lightItem;
 	}
 
+	/**
+	 * Theme > Dark.
+	 *
+	 * @return the dark item
+	 */
 	public RadioMenuItem getDarkItem() {
 		return darkItem;
 	}
 
+	/**
+	 * Theme > Show toolbar: shows or hides the toolbar.
+	 *
+	 * @return the show toolbar item
+	 */
 	public CheckMenuItem getShowToolbarItem() {
 		return showToolbarItem;
 	}
 
+	/**
+	 * Help > About: shows the About dialog.
+	 *
+	 * @return the about item
+	 */
 	public MenuItem getAboutItem() {
 		return aboutItem;
 	}
 
+	/**
+	 * Toolbar button that shows the Setup screen.
+	 *
+	 * @return the setup button
+	 */
 	public Button getSetupButton() {
 		return setupButton;
 	}
 
+	/**
+	 * Toolbar button that shows the Dispatch screen.
+	 *
+	 * @return the dispatch button
+	 */
 	public Button getDispatchButton() {
 		return dispatchButton;
 	}
 
+	/**
+	 * Welcome screen button that opens the Setup screen.
+	 *
+	 * @return the welcome setup button
+	 */
 	public Button getWelcomeSetupButton() {
 		return welcomeSetupButton;
 	}
 
+	/**
+	 * Welcome screen button that opens the Dispatch screen.
+	 *
+	 * @return the welcome dispatch button
+	 */
 	public Button getWelcomeDispatchButton() {
 		return welcomeDispatchButton;
 	}
 
 	// Clients tab
 
+	/**
+	 * Table listing all clients.
+	 *
+	 * @return the client table
+	 */
 	public TableView<Client> getClientTable() {
 		return clientTable;
 	}
 
+	/**
+	 * Shows how much of the client form is filled in (0.0 to 1.0).
+	 *
+	 * @return the client progress
+	 */
 	public ProgressBar getClientProgress() {
 		return clientProgress;
 	}
 
+	/**
+	 * Client name input.
+	 *
+	 * @return the client name field
+	 */
 	public TextField getClientNameField() {
 		return clientNameField;
 	}
 
+	/**
+	 * Client type choice: Clinic, Lab or Pharmacy.
+	 *
+	 * @return the client type box
+	 */
 	public ComboBox<String> getClientTypeBox() {
 		return clientTypeBox;
 	}
 
+	/**
+	 * Client phone number input.
+	 *
+	 * @return the client phone field
+	 */
 	public TextField getClientPhoneField() {
 		return clientPhoneField;
 	}
 
+	/**
+	 * Saves the client in the form.
+	 *
+	 * @return the client save button
+	 */
 	public Button getClientSaveButton() {
 		return clientSaveButton;
 	}
 
+	/**
+	 * Deletes the selected client.
+	 *
+	 * @return the client delete button
+	 */
 	public Button getClientDeleteButton() {
 		return clientDeleteButton;
 	}
 
+	/**
+	 * Empties the client form, ready to add a new client.
+	 *
+	 * @return the client clear button
+	 */
 	public Button getClientClearButton() {
 		return clientClearButton;
 	}
 
 	// Locations tab
 
+	/**
+	 * Table listing all locations.
+	 *
+	 * @return the location table
+	 */
 	public TableView<Location> getLocationTable() {
 		return locationTable;
 	}
 
+	/**
+	 * Shows how much of the location form is filled in (0.0 to 1.0).
+	 *
+	 * @return the location progress
+	 */
 	public ProgressBar getLocationProgress() {
 		return locationProgress;
 	}
 
+	/**
+	 * Client that owns the location.
+	 *
+	 * @return the location client box
+	 */
 	public ComboBox<Client> getLocationClientBox() {
 		return locationClientBox;
 	}
 
+	/**
+	 * Short name for the location, e.g. "Main lab".
+	 *
+	 * @return the location label field
+	 */
 	public TextField getLocationLabelField() {
 		return locationLabelField;
 	}
 
+	/**
+	 * Street address input.
+	 *
+	 * @return the location address field
+	 */
 	public TextField getLocationAddressField() {
 		return locationAddressField;
 	}
 
+	/**
+	 * Postal code input.
+	 *
+	 * @return the location postal field
+	 */
 	public TextField getLocationPostalField() {
 		return locationPostalField;
 	}
 
+	/**
+	 * Latitude input, used for route planning.
+	 *
+	 * @return the location lat field
+	 */
 	public TextField getLocationLatField() {
 		return locationLatField;
 	}
 
+	/**
+	 * Longitude input, used for route planning.
+	 *
+	 * @return the location lon field
+	 */
 	public TextField getLocationLonField() {
 		return locationLonField;
 	}
 
+	/**
+	 * Saves the location in the form.
+	 *
+	 * @return the location save button
+	 */
 	public Button getLocationSaveButton() {
 		return locationSaveButton;
 	}
 
+	/**
+	 * Deletes the selected location.
+	 *
+	 * @return the location delete button
+	 */
 	public Button getLocationDeleteButton() {
 		return locationDeleteButton;
 	}
 
+	/**
+	 * Empties the location form, ready to add a new location.
+	 *
+	 * @return the location clear button
+	 */
 	public Button getLocationClearButton() {
 		return locationClearButton;
 	}
 
+	/**
+	 * Fills in the latitude and longitude from the address.
+	 *
+	 * @return the location lookup button
+	 */
 	public Button getLocationLookupButton() {
 		return locationLookupButton;
 	}
 
 	// Drivers tab
 
+	/**
+	 * Table listing all drivers.
+	 *
+	 * @return the driver table
+	 */
 	public TableView<Driver> getDriverTable() {
 		return driverTable;
 	}
 
+	/**
+	 * Shows how much of the driver form is filled in (0.0 to 1.0).
+	 *
+	 * @return the driver progress
+	 */
 	public ProgressBar getDriverProgress() {
 		return driverProgress;
 	}
 
+	/**
+	 * Driver name input.
+	 *
+	 * @return the driver name field
+	 */
 	public TextField getDriverNameField() {
 		return driverNameField;
 	}
 
+	/**
+	 * Driver login PIN input; characters are hidden.
+	 *
+	 * @return the driver pin field
+	 */
 	public PasswordField getDriverPinField() {
 		return driverPinField;
 	}
 
+	/**
+	 * Ticked when the driver is available for jobs.
+	 *
+	 * @return the driver active box
+	 */
 	public CheckBox getDriverActiveBox() {
 		return driverActiveBox;
 	}
 
+	/**
+	 * Saves the driver in the form.
+	 *
+	 * @return the driver save button
+	 */
 	public Button getDriverSaveButton() {
 		return driverSaveButton;
 	}
 
+	/**
+	 * Deletes the selected driver.
+	 *
+	 * @return the driver delete button
+	 */
 	public Button getDriverDeleteButton() {
 		return driverDeleteButton;
 	}
 
+	/**
+	 * Empties the driver form, ready to add a new driver.
+	 *
+	 * @return the driver clear button
+	 */
 	public Button getDriverClearButton() {
 		return driverClearButton;
 	}
 
 	// Jobs tab
 
+	/**
+	 * Table listing all jobs.
+	 *
+	 * @return the job table
+	 */
 	public TableView<Job> getJobTable() {
 		return jobTable;
 	}
 
+	/**
+	 * Shows how much of the job form is filled in (0.0 to 1.0).
+	 *
+	 * @return the job progress
+	 */
 	public ProgressBar getJobProgress() {
 		return jobProgress;
 	}
 
+	/**
+	 * Client the job is for.
+	 *
+	 * @return the job client box
+	 */
 	public ComboBox<Client> getJobClientBox() {
 		return jobClientBox;
 	}
 
+	/**
+	 * Pickup location.
+	 *
+	 * @return the job pickup box
+	 */
 	public ComboBox<Location> getJobPickupBox() {
 		return jobPickupBox;
 	}
 
+	/**
+	 * Drop-off location.
+	 *
+	 * @return the job dropoff box
+	 */
 	public ComboBox<Location> getJobDropoffBox() {
 		return jobDropoffBox;
 	}
 
+	/**
+	 * Pickup deadline date.
+	 *
+	 * @return the job pickup date
+	 */
 	public DatePicker getJobPickupDate() {
 		return jobPickupDate;
 	}
 
+	/**
+	 * Pickup deadline time (HH:mm).
+	 *
+	 * @return the job pickup time
+	 */
 	public TextField getJobPickupTime() {
 		return jobPickupTime;
 	}
 
+	/**
+	 * Drop-off deadline date.
+	 *
+	 * @return the job dropoff date
+	 */
 	public DatePicker getJobDropoffDate() {
 		return jobDropoffDate;
 	}
 
+	/**
+	 * Drop-off deadline time (HH:mm).
+	 *
+	 * @return the job dropoff time
+	 */
 	public TextField getJobDropoffTime() {
 		return jobDropoffTime;
 	}
 
+	/**
+	 * Lowest allowed temperature in degrees Celsius.
+	 *
+	 * @return the job temp min spinner
+	 */
 	public Spinner<Integer> getJobTempMinSpinner() {
 		return jobTempMinSpinner;
 	}
 
+	/**
+	 * Highest allowed temperature in degrees Celsius.
+	 *
+	 * @return the job temp max spinner
+	 */
 	public Spinner<Integer> getJobTempMaxSpinner() {
 		return jobTempMaxSpinner;
 	}
 
+	/**
+	 * Expiry date of the dangerous-goods (TDG) paperwork.
+	 *
+	 * @return the job tdg expiry
+	 */
 	public DatePicker getJobTdgExpiry() {
 		return jobTdgExpiry;
 	}
 
+	/**
+	 * Saves the job in the form.
+	 *
+	 * @return the job save button
+	 */
 	public Button getJobSaveButton() {
 		return jobSaveButton;
 	}
 
+	/**
+	 * Deletes the selected job.
+	 *
+	 * @return the job delete button
+	 */
 	public Button getJobDeleteButton() {
 		return jobDeleteButton;
 	}
 
+	/**
+	 * Empties the job form, ready to add a new job.
+	 *
+	 * @return the job clear button
+	 */
 	public Button getJobClearButton() {
 		return jobClearButton;
 	}
 
 	// Dispatch screen
 
+	/**
+	 * Job queue: jobs waiting for or in delivery.
+	 *
+	 * @return the dispatch job table
+	 */
 	public TableView<Job> getDispatchJobTable() {
 		return dispatchJobTable;
 	}
 
+	/**
+	 * Selected job's client.
+	 *
+	 * @return the detail client label
+	 */
 	public Label getDetailClientLabel() {
 		return detailClientLabel;
 	}
 
+	/**
+	 * Selected job's pickup location.
+	 *
+	 * @return the detail pickup label
+	 */
 	public Label getDetailPickupLabel() {
 		return detailPickupLabel;
 	}
 
+	/**
+	 * Selected job's drop-off location.
+	 *
+	 * @return the detail dropoff label
+	 */
 	public Label getDetailDropoffLabel() {
 		return detailDropoffLabel;
 	}
 
+	/**
+	 * Selected job's allowed temperature range.
+	 *
+	 * @return the detail temp range label
+	 */
 	public Label getDetailTempRangeLabel() {
 		return detailTempRangeLabel;
 	}
 
+	/**
+	 * Most recent temperature reading for the selected job.
+	 *
+	 * @return the detail last reading label
+	 */
 	public Label getDetailLastReadingLabel() {
 		return detailLastReadingLabel;
 	}
 
+	/**
+	 * Driver assigned to the selected job.
+	 *
+	 * @return the detail driver label
+	 */
 	public Label getDetailDriverLabel() {
 		return detailDriverLabel;
 	}
 
+	/**
+	 * Active drivers that can be assigned.
+	 *
+	 * @return the assign driver box
+	 */
 	public ComboBox<Driver> getAssignDriverBox() {
 		return assignDriverBox;
 	}
 
+	/**
+	 * Assigns the chosen driver to the selected job.
+	 *
+	 * @return the assign button
+	 */
 	public Button getAssignButton() {
 		return assignButton;
 	}
 
+	/**
+	 * Selected job's chain-of-custody events, oldest first.
+	 *
+	 * @return the custody list
+	 */
 	public ListView<CustodyEvent> getCustodyList() {
 		return custodyList;
 	}
 
+	/**
+	 * Helper: orders the selected driver's stops into a route.
+	 *
+	 * @return the auto order button
+	 */
 	public Button getAutoOrderButton() {
 		return autoOrderButton;
 	}
 
+	/**
+	 * Helper: suggests the nearest available driver.
+	 *
+	 * @return the suggest driver button
+	 */
 	public Button getSuggestDriverButton() {
 		return suggestDriverButton;
 	}
 
+	/**
+	 * Helper: highlights jobs at risk of missing their deadline.
+	 *
+	 * @return the flag at risk button
+	 */
 	public Button getFlagAtRiskButton() {
 		return flagAtRiskButton;
 	}
 
+	/**
+	 * Helper: ranks drivers by on-time deliveries.
+	 *
+	 * @return the ranking button
+	 */
 	public Button getRankingButton() {
 		return rankingButton;
 	}
 
+	/**
+	 * Marks the selected job as picked up.
+	 *
+	 * @return the picked up button
+	 */
 	public Button getPickedUpButton() {
 		return pickedUpButton;
 	}
 
+	/**
+	 * Marks the selected job as delivered.
+	 *
+	 * @return the delivered button
+	 */
 	public Button getDeliveredButton() {
 		return deliveredButton;
 	}
 
+	/**
+	 * Reports a problem with the selected job.
+	 *
+	 * @return the exception button
+	 */
 	public Button getExceptionButton() {
 		return exceptionButton;
 	}
 
+	/**
+	 * Shows the latest alert, such as a temperature excursion.
+	 *
+	 * @return the alert label
+	 */
 	public Label getAlertLabel() {
 		return alertLabel;
 	}
 
+	/**
+	 * Names the drivers connected to the dispatch server.
+	 *
+	 * @return the online label
+	 */
 	public Label getOnlineLabel() {
 		return onlineLabel;
 	}

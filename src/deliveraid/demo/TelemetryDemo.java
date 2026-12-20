@@ -39,6 +39,8 @@ public final class TelemetryDemo {
 	}
 
 	/**
+	 * Runs the program.
+	 *
 	 * @param args not used
 	 * @throws Exception if the database cannot be set up
 	 */

@@ -1,3 +1,8 @@
+/*
+ * File: HelloFX.java
+ * Project: DeliverAid
+ * Author: James Lee
+ */
 package deliveraid.demo;
 
 import javafx.application.Application;
@@ -6,22 +11,39 @@ import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+
+/**
+ * Checks that JavaFX is set up: shows a small window with one label.
+ *
+ * @author James Lee
+ */
 public class HelloFX extends Application {
- @Override
- public void start(Stage stage) {
- // Create a simple label
- Label label = new Label("JavaFX is working!");
- label.setStyle("-fx-font-size: 20px; -fx-font-weight: bold;");
- // Wrap in a VBox layout
- VBox root = new VBox(label);
- root.setAlignment(Pos.CENTER);
- // Set scene size and show
- stage.setScene(new Scene(root, 350, 180));
- stage.setTitle("Hello JavaFX");
- stage.show();
- }
- // launch(args) starts the JavaFX runtime and calls start()
- public static void main(String[] args) {
- launch(args);
- }
+
+	/**
+	 * Creates the application. JavaFX calls this, then {@link #start}.
+	 */
+	public HelloFX() {
+	}
+
+	@Override
+	public void start(Stage stage) {
+		Label label = new Label("JavaFX is working!");
+		label.setStyle("-fx-font-size: 20px; -fx-font-weight: bold;");
+
+		VBox root = new VBox(label);
+		root.setAlignment(Pos.CENTER);
+
+		stage.setScene(new Scene(root, 350, 180));
+		stage.setTitle("Hello JavaFX");
+		stage.show();
+	}
+
+	/**
+	 * Starts JavaFX, which then calls {@link #start}.
+	 *
+	 * @param args command-line arguments, passed on to JavaFX
+	 */
+	public static void main(String[] args) {
+		launch(args);
+	}
 }

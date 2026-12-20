@@ -18,6 +18,8 @@ import deliveraid.model.Client;
 public interface ClientDAO {
 
 	/**
+	 * Returns every client, ordered by name.
+	 *
 	 * @return every client, ordered by name
 	 * @throws SQLException if the query fails
 	 */
@@ -33,12 +35,16 @@ public interface ClientDAO {
 	Client insert(Client client) throws SQLException;
 
 	/**
+	 * Update.
+	 *
 	 * @param client the client to update, matched by ID
 	 * @throws SQLException if the update fails
 	 */
 	void update(Client client) throws SQLException;
 
 	/**
+	 * Delete.
+	 *
 	 * @param id the client to delete
 	 * @throws SQLException if the delete fails
 	 */

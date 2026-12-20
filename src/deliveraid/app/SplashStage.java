@@ -28,6 +28,12 @@ public class SplashStage {
 	private static final Duration SHOW_FOR = Duration.seconds(3);
 
 	/**
+	 * Creates the splash screen; {@link #show} displays it.
+	 */
+	public SplashStage() {
+	}
+
+	/**
 	 * Shows the splash screen, then closes it and runs the next step.
 	 *
 	 * @param onFinished what to run when the splash screen closes

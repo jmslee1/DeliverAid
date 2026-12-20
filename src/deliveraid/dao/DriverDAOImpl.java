@@ -23,6 +23,12 @@ import deliveraid.model.Driver;
  */
 public class DriverDAOImpl implements DriverDAO {
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public DriverDAOImpl() {
+	}
+
 	@Override
 	public List<Driver> findAll() throws SQLException {
 		List<Driver> result = new ArrayList<>();

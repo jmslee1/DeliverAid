@@ -122,6 +122,8 @@ public final class ReportWriter {
 	}
 
 	/**
+	 * Returns when the job was delivered, or null if it has not been.
+	 *
 	 * @param events a job's custody trail
 	 * @return when the job was delivered, or null if it has not been
 	 */

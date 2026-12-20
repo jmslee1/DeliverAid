@@ -22,6 +22,12 @@ import deliveraid.model.Location;
  */
 public class LocationDAOImpl implements LocationDAO {
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public LocationDAOImpl() {
+	}
+
 	@Override
 	public List<Location> findAll() throws SQLException {
 		String sql = "SELECT id, client_id, label, address, postal_code, lat, lon FROM location ORDER BY label";

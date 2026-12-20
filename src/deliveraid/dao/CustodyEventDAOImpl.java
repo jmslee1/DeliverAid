@@ -25,6 +25,12 @@ public class CustodyEventDAOImpl implements CustodyEventDAO {
 	/** Columns read for every event query. */
 	private static final String COLUMNS = "id, job_id, type, time, actor, note";
 
+	/**
+	 * Creates a DAO that uses the shared {@link DBConnection}.
+	 */
+	public CustodyEventDAOImpl() {
+	}
+
 	@Override
 	public List<CustodyEvent> findAll() throws SQLException {
 		return query("SELECT " + COLUMNS + " FROM custody_event ORDER BY time, id", null);

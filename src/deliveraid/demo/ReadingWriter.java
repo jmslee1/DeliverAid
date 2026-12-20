@@ -33,6 +33,8 @@ public class ReadingWriter extends Thread {
 	private int recorded;
 
 	/**
+	 * Reading writer.
+	 *
 	 * @param buffer where readings come from
 	 */
 	public ReadingWriter(TelemetryBuffer buffer) {
