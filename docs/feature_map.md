@@ -30,7 +30,7 @@ Each row points to the code, document or test for one feature. Paths are relativ
 | Swing vs JavaFX comparison | `docs/swing_vs_javafx.md` |
 | Three runnable JARs, Javadoc and a jpackage image from a build script | `scripts/build.bat` (K-01 to K-04) |
 | Written test plan with results | `docs/test_plan.md` |
-| Demo video | link: ____________ (script in `docs/demo_script.md`) |
+| Demo video | link: https://drive.google.com/file/d/1tOubXnd2HaS_IyvFPVpewNWq1BQGbTXu/view?usp=sharing
 
 ## Concurrency
 

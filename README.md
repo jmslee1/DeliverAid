@@ -1,5 +1,7 @@
 # DeliverAid: Courier manager prototype
 
+Demo video: https://drive.google.com/file/d/1tOubXnd2HaS_IyvFPVpewNWq1BQGbTXu/view?usp=sharing
+
 ## Requirements
 
 | Component | Version |
