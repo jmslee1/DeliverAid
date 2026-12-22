@@ -3,3 +3,4 @@ build/
 *.db
 .metadata/
 deliveraid.settings
+target/

@@ -5,7 +5,6 @@
 ## 1. Console: screens, menus and settings
 
 | ID | Test | Steps | Expected | Result | Notes |
-| ID | Test | Steps | Expected | Result | Notes |
 |---|---|---|---|---|---|
 | C-01 | Start-up | Run `build\jars\run-console.bat` | Splash screen for about 3 s, then the Welcome screen; status bar "Driver server listening on port 5050." | Pass | |
 | C-02 | Screen switching | Mode > Setup, Mode > Dispatch, toolbar buttons | Each screen replaces the centre of the window | Pass | |
@@ -115,3 +114,28 @@ Make Driver 3 active first (Setup > Drivers). Run the console and three driver a
 | 7. Persistence | 4 | 4 | 0 |
 | 8. Packaging | 4 | 4 | 0 |
 | **Total** | **57** | **57** | **0** |
+
+## 9. Automated tests
+
+`mvn test` runs these JUnit 5 tests (`test/`). GitHub Actions runs them on every push.
+
+| Plan IDs | Automated by | Level |
+|---|---|---|
+| D-04 | `JobStatusTest` (all 25 status pairs), `JobDaoTest.anIllegalMoveIsRefusedAndRolledBack` | Unit, database |
+| D-05 | `DriverMatcherTest` | Unit |
+| D-06 | `RoutePlannerTest` | Unit |
+| D-08 | `JobDaoTest.onTimeRankingCountsDeliveriesBeforeTheDeadline` | Database |
+| S-10 | `JobDaoTest.aClientWithJobsCannotBeDeleted` | Database |
+| S-11 | `JobDaoTest.jobsAreNumberedFrom101` | Database |
+| P-01, P-03 | `JobDaoTest` (in-memory SQLite, rollback on a refused move) | Database |
+| R-03 | `DispatchServerIT.aWrongPinIsDenied` (server reply) | Integration |
+| N-02 | `DispatchServerIT.loginSendsWelcomeThenTheDriversOpenJobs` | Integration |
+| N-03 | `DispatchServerIT.aPickupIsAcknowledgedAndSaved` | Integration |
+| N-05 | `DispatchServerIT.aWarmReadingOverUdpRaisesAnAlert` | Integration |
+| N-06 | `DispatchServerIT.reassigningMovesTheJobBetweenDrivers` | Integration |
+| N-07 | `DispatchServerIT.aDeliveredJobIsAcknowledgedThenRemoved` | Integration |
+| N-08 | `DispatchServerIT.aDriverCannotMoveSomeoneElsesJob` | Integration |
+| N-11 | `ProtocolTest`, `DispatchServerIT` | Unit, integration |
+
+Integration tests start a real `DispatchServer` on free TCP and UDP ports and talk to it over sockets, the way the driver app does. UI cases (C, R-01, R-02, R-04 to R-07, S-01 to S-09), packaging (K) and the multi-app runs stay manual.
+

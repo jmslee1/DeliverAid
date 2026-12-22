@@ -41,3 +41,19 @@ Replace the SDK path with your own.
 - `lib`: third-party JARs
 - `docs/uml`: PlantUML diagrams
 - `scripts`: build scripts
+
+## Automated tests
+
+Requires JDK 21 or later and Maven.
+
+    mvn test
+
+This builds the model, database, server and driver client packages and runs the JUnit 5 tests in `test/`:
+
+- `JobStatusTest`, `RoutePlannerTest`, `DriverMatcherTest`: lifecycle rules, route order and driver suggestion
+- `ProtocolTest`: message encoding
+- `JobDaoTest`: DAOs against in-memory SQLite, including transaction rollback
+- `DispatchServerIT`: a live dispatch server on free ports, driven over TCP and UDP
+
+The JavaFX console is not built by Maven; use `scripts/build.bat` or Eclipse as above. See `docs/tests.md` section 9 for which test plan cases are automated.
+

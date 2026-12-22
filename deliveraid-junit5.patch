@@ -1,0 +1,951 @@
+diff --git a/.github/workflows/tests.yml b/.github/workflows/tests.yml
+new file mode 100644
+index 0000000..0684a8e
+--- /dev/null
++++ b/.github/workflows/tests.yml
+@@ -0,0 +1,24 @@
++name: tests
++
++on:
++  push:
++  pull_request:
++
++jobs:
++  test:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: '21'
++          cache: maven
++      - name: Run unit and integration tests
++        run: mvn -B test
++      - name: Upload test reports
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: surefire-reports
++          path: target/surefire-reports
+diff --git a/.gitignore b/.gitignore
+index 0c5317d..c35aff2 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,4 +2,5 @@ bin/
+ build/
+ *.db
+ .metadata/
+-deliveraid.settings
+\ No newline at end of file
++deliveraid.settings
++target/
+diff --git a/README.md b/README.md
+index 0936ba2..67acd70 100644
+--- a/README.md
++++ b/README.md
+@@ -40,4 +40,20 @@ Replace the SDK path with your own.
+ - `resources`: properties, CSS, images
+ - `lib`: third-party JARs
+ - `docs/uml`: PlantUML diagrams
+-- `scripts`: build scripts
+\ No newline at end of file
++- `scripts`: build scripts
++
++## Automated tests
++
++Requires JDK 21 or later and Maven.
++
++    mvn test
++
++This builds the model, database, server and driver client packages and runs the JUnit 5 tests in `test/`:
++
++- `JobStatusTest`, `RoutePlannerTest`, `DriverMatcherTest`: lifecycle rules, route order and driver suggestion
++- `ProtocolTest`: message encoding
++- `JobDaoTest`: DAOs against in-memory SQLite, including transaction rollback
++- `DispatchServerIT`: a live dispatch server on free ports, driven over TCP and UDP
++
++The JavaFX console is not built by Maven; use `scripts/build.bat` or Eclipse as above. See `docs/tests.md` section 9 for which test plan cases are automated.
++
+diff --git a/docs/tests.md b/docs/tests.md
+index a53d072..07594fa 100644
+--- a/docs/tests.md
++++ b/docs/tests.md
+@@ -4,7 +4,6 @@
+ 
+ ## 1. Console: screens, menus and settings
+ 
+-| ID | Test | Steps | Expected | Result | Notes |
+ | ID | Test | Steps | Expected | Result | Notes |
+ |---|---|---|---|---|---|
+ | C-01 | Start-up | Run `build\jars\run-console.bat` | Splash screen for about 3 s, then the Welcome screen; status bar "Driver server listening on port 5050." | Pass | |
+@@ -115,3 +114,28 @@ Make Driver 3 active first (Setup > Drivers). Run the console and three driver a
+ | 7. Persistence | 4 | 4 | 0 |
+ | 8. Packaging | 4 | 4 | 0 |
+ | **Total** | **57** | **57** | **0** |
++
++## 9. Automated tests
++
++`mvn test` runs these JUnit 5 tests (`test/`). GitHub Actions runs them on every push.
++
++| Plan IDs | Automated by | Level |
++|---|---|---|
++| D-04 | `JobStatusTest` (all 25 status pairs), `JobDaoTest.anIllegalMoveIsRefusedAndRolledBack` | Unit, database |
++| D-05 | `DriverMatcherTest` | Unit |
++| D-06 | `RoutePlannerTest` | Unit |
++| D-08 | `JobDaoTest.onTimeRankingCountsDeliveriesBeforeTheDeadline` | Database |
++| S-10 | `JobDaoTest.aClientWithJobsCannotBeDeleted` | Database |
++| S-11 | `JobDaoTest.jobsAreNumberedFrom101` | Database |
++| P-01, P-03 | `JobDaoTest` (in-memory SQLite, rollback on a refused move) | Database |
++| R-03 | `DispatchServerIT.aWrongPinIsDenied` (server reply) | Integration |
++| N-02 | `DispatchServerIT.loginSendsWelcomeThenTheDriversOpenJobs` | Integration |
++| N-03 | `DispatchServerIT.aPickupIsAcknowledgedAndSaved` | Integration |
++| N-05 | `DispatchServerIT.aWarmReadingOverUdpRaisesAnAlert` | Integration |
++| N-06 | `DispatchServerIT.reassigningMovesTheJobBetweenDrivers` | Integration |
++| N-07 | `DispatchServerIT.aDeliveredJobIsAcknowledgedThenRemoved` | Integration |
++| N-08 | `DispatchServerIT.aDriverCannotMoveSomeoneElsesJob` | Integration |
++| N-11 | `ProtocolTest`, `DispatchServerIT` | Unit, integration |
++
++Integration tests start a real `DispatchServer` on free TCP and UDP ports and talk to it over sockets, the way the driver app does. UI cases (C, R-01, R-02, R-04 to R-07, S-01 to S-09), packaging (K) and the multi-app runs stay manual.
++
+diff --git a/pom.xml b/pom.xml
+new file mode 100644
+index 0000000..f5df0d9
+--- /dev/null
++++ b/pom.xml
+@@ -0,0 +1,79 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++  <modelVersion>4.0.0</modelVersion>
++
++  <groupId>deliveraid</groupId>
++  <artifactId>deliveraid</artifactId>
++  <version>1.0.0</version>
++  <name>DeliverAid</name>
++  <description>Courier dispatch system: model, database, dispatch server and driver client</description>
++
++  <properties>
++    <maven.compiler.release>21</maven.compiler.release>
++    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++    <junit.version>5.11.4</junit.version>
++    <sqlite.version>3.54.1.0</sqlite.version>
++  </properties>
++
++  <dependencyManagement>
++    <dependencies>
++      <dependency>
++        <groupId>org.junit</groupId>
++        <artifactId>junit-bom</artifactId>
++        <version>${junit.version}</version>
++        <type>pom</type>
++        <scope>import</scope>
++      </dependency>
++    </dependencies>
++  </dependencyManagement>
++
++  <dependencies>
++    <dependency>
++      <groupId>org.xerial</groupId>
++      <artifactId>sqlite-jdbc</artifactId>
++      <version>${sqlite.version}</version>
++    </dependency>
++    <dependency>
++      <groupId>org.junit.jupiter</groupId>
++      <artifactId>junit-jupiter</artifactId>
++      <scope>test</scope>
++    </dependency>
++  </dependencies>
++
++  <build>
++    <sourceDirectory>src</sourceDirectory>
++    <testSourceDirectory>test</testSourceDirectory>
++    <resources>
++      <resource>
++        <directory>resources</directory>
++      </resource>
++    </resources>
++    <plugins>
++      <plugin>
++        <groupId>org.apache.maven.plugins</groupId>
++        <artifactId>maven-compiler-plugin</artifactId>
++        <version>3.13.0</version>
++        <configuration>
++          <!-- The JavaFX console is built separately (scripts/build.bat); Maven builds the core, server and client. -->
++          <excludes>
++            <exclude>deliveraid/app/**</exclude>
++            <exclude>deliveraid/demo/HelloFX.java</exclude>
++          </excludes>
++        </configuration>
++      </plugin>
++      <plugin>
++        <groupId>org.apache.maven.plugins</groupId>
++        <artifactId>maven-surefire-plugin</artifactId>
++        <version>3.5.2</version>
++        <configuration>
++          <includes>
++            <include>**/*Test.java</include>
++            <include>**/*IT.java</include>
++          </includes>
++        </configuration>
++      </plugin>
++    </plugins>
++  </build>
++</project>
+diff --git a/test/deliveraid/dao/JobDaoTest.java b/test/deliveraid/dao/JobDaoTest.java
+new file mode 100644
+index 0000000..0e829d6
+--- /dev/null
++++ b/test/deliveraid/dao/JobDaoTest.java
+@@ -0,0 +1,106 @@
++package deliveraid.dao;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.sql.SQLException;
++import java.util.List;
++
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++import deliveraid.model.CustodyEvent;
++import deliveraid.model.DeliverAidException;
++import deliveraid.model.Driver;
++import deliveraid.model.Job;
++import deliveraid.model.JobStatus;
++import deliveraid.support.TestData;
++
++@DisplayName("JobDAO against in-memory SQLite")
++class JobDaoTest {
++
++	private final JobDAO jobs = new JobDAOImpl();
++	private final CustodyEventDAO events = new CustodyEventDAOImpl();
++	private TestData data;
++	private Driver driver;
++
++	@BeforeEach
++	void freshDatabase() throws SQLException {
++		data = TestData.freshDatabase();
++		driver = data.driver("Driver 1", "1111");
++	}
++
++	@Test
++	void jobsAreNumberedFrom101() throws SQLException {
++		assertEquals(101, data.job().getId());
++		assertEquals(102, data.job().getId());
++	}
++
++	@Test
++	void aNewJobIsRequestedWithOneCustodyEvent() throws SQLException {
++		Job job = data.job();
++		assertEquals(JobStatus.REQUESTED, jobs.findById(job.getId()).getStatus());
++		assertEquals(1, events.findByJob(job.getId()).size());
++	}
++
++	@Test
++	void assigningSetsTheDriverAndAddsAnEvent() throws Exception {
++		Job job = data.job();
++		jobs.advance(job.getId(), JobStatus.ASSIGNED, driver.getId(), "dispatcher", "");
++		assertEquals(driver.getId(), jobs.findById(job.getId()).getDriverId());
++		assertEquals(2, events.findByJob(job.getId()).size());
++	}
++
++	@Test
++	void anIllegalMoveIsRefusedAndRolledBack() throws Exception {
++		Job job = data.job();
++		jobs.advance(job.getId(), JobStatus.ASSIGNED, driver.getId(), "dispatcher", "");
++
++		DeliverAidException e = assertThrows(DeliverAidException.class,
++				() -> jobs.advance(job.getId(), JobStatus.DELIVERED, null, "dispatcher", ""));
++
++		assertEquals(JobDAOImpl.ILLEGAL_MOVE, e.getCode());
++		assertEquals(JobStatus.ASSIGNED, jobs.findById(job.getId()).getStatus(), "status unchanged");
++		assertEquals(2, events.findByJob(job.getId()).size(), "no extra custody event");
++	}
++
++	@Test
++	void aFullLifecycleLeavesAFourEventCustodyTrail() throws Exception {
++		Job job = data.job();
++		jobs.advance(job.getId(), JobStatus.ASSIGNED, driver.getId(), "dispatcher", "");
++		jobs.advance(job.getId(), JobStatus.PICKED_UP, null, "Driver 1", "Cooler sealed");
++		jobs.advance(job.getId(), JobStatus.DELIVERED, null, "Driver 1", "");
++
++		List<CustodyEvent> trail = events.findByJob(job.getId());
++		assertEquals(4, trail.size());
++		assertEquals(JobStatus.DELIVERED, jobs.findById(job.getId()).getStatus());
++		assertEquals(0, jobs.countOpenForDriver(driver.getId()));
++	}
++
++	@Test
++	void onTimeRankingCountsDeliveriesBeforeTheDeadline() throws Exception {
++		Job job = data.job();
++		jobs.advance(job.getId(), JobStatus.ASSIGNED, driver.getId(), "dispatcher", "");
++		jobs.advance(job.getId(), JobStatus.PICKED_UP, null, "Driver 1", "");
++		jobs.advance(job.getId(), JobStatus.DELIVERED, null, "Driver 1", "");
++
++		List<DriverScore> ranking = jobs.onTimeRanking();
++		assertEquals(1, ranking.size());
++		assertEquals(1, ranking.get(0).onTimeDeliveries());
++	}
++
++	@Test
++	void aClientWithJobsCannotBeDeleted() throws SQLException {
++		data.job();
++		assertThrows(SQLException.class, () -> new ClientDAOImpl().delete(data.client.getId()));
++	}
++
++	@Test
++	void deletingAJobRemovesItsCustodyEvents() throws SQLException {
++		Job job = data.job();
++		jobs.delete(job.getId());
++		assertTrue(events.findByJob(job.getId()).isEmpty());
++	}
++}
+diff --git a/test/deliveraid/model/DriverMatcherTest.java b/test/deliveraid/model/DriverMatcherTest.java
+new file mode 100644
+index 0000000..914764a
+--- /dev/null
++++ b/test/deliveraid/model/DriverMatcherTest.java
+@@ -0,0 +1,62 @@
++package deliveraid.model;
++
++import static deliveraid.support.Fixtures.driver;
++import static deliveraid.support.Fixtures.job;
++import static deliveraid.support.Fixtures.location;
++import static deliveraid.support.Fixtures.lookup;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNull;
++
++import java.util.List;
++import java.util.function.IntFunction;
++
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++@DisplayName("DriverMatcher: Suggest driver")
++class DriverMatcherTest {
++
++	private final IntFunction<Location> at = lookup(location(1, 45.40, -75.70), location(2, 45.41, -75.69),
++			location(3, 45.30, -75.90), location(4, 45.42, -75.68), location(5, 45.60, -75.20));
++
++	private final Driver ana = driver(1, "Ana");
++	private final Driver ben = driver(2, "Ben");
++	private final Driver cam = driver(3, "Cam");
++
++	private final Job unassigned = job(200, 1, 2, JobStatus.REQUESTED, null);
++
++	@Test
++	void aFreeDriverIsSuggestedFirst() {
++		List<Job> open = List.of(job(101, 3, 4, JobStatus.ASSIGNED, ana.getId()));
++		assertEquals(ben, DriverMatcher.suggest(unassigned, List.of(ana, ben), open, at));
++	}
++
++	@Test
++	void whenAllAreBusyTheDriverEndingNearestThePickupWins() {
++		// Ana's last stop (4) is about 2 km from pickup 1; Ben's last stop (5) is about 45 km away.
++		List<Job> open = List.of(job(101, 3, 4, JobStatus.ASSIGNED, ana.getId()),
++				job(102, 3, 5, JobStatus.ASSIGNED, ben.getId()));
++		assertEquals(ana, DriverMatcher.suggest(unassigned, List.of(ben, ana), open, at));
++	}
++
++	@Test
++	void rankListsFreeDriversBeforeBusyOnes() {
++		List<Job> open = List.of(job(101, 3, 4, JobStatus.ASSIGNED, ana.getId()));
++		List<DriverMatcher.Match> ranked = DriverMatcher.rank(unassigned, List.of(ana, ben, cam), open, at);
++		assertEquals(0, ranked.get(0).openJobs());
++		assertEquals(0, ranked.get(1).openJobs());
++		assertEquals(ana, ranked.get(2).driver());
++	}
++
++	@Test
++	void theJobBeingAssignedDoesNotCountAgainstItsCurrentDriver() {
++		Job reassign = job(101, 1, 2, JobStatus.ASSIGNED, ana.getId());
++		List<DriverMatcher.Match> ranked = DriverMatcher.rank(reassign, List.of(ana), List.of(reassign), at);
++		assertEquals(0, ranked.get(0).openJobs());
++	}
++
++	@Test
++	void noDriversMeansNoSuggestion() {
++		assertNull(DriverMatcher.suggest(unassigned, List.of(), List.of(), at));
++	}
++}
+diff --git a/test/deliveraid/model/JobStatusTest.java b/test/deliveraid/model/JobStatusTest.java
+new file mode 100644
+index 0000000..01c271a
+--- /dev/null
++++ b/test/deliveraid/model/JobStatusTest.java
+@@ -0,0 +1,45 @@
++package deliveraid.model;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.params.ParameterizedTest;
++import org.junit.jupiter.params.provider.CsvSource;
++
++@DisplayName("JobStatus lifecycle rules")
++class JobStatusTest {
++
++	@ParameterizedTest(name = "{0} -> {1} allowed: {2}")
++	@CsvSource({
++			"REQUESTED, REQUESTED, false", "REQUESTED, ASSIGNED, true", "REQUESTED, PICKED_UP, false",
++			"REQUESTED, DELIVERED, false", "REQUESTED, EXCEPTION, false",
++			"ASSIGNED, REQUESTED, false", "ASSIGNED, ASSIGNED, false", "ASSIGNED, PICKED_UP, true",
++			"ASSIGNED, DELIVERED, false", "ASSIGNED, EXCEPTION, true",
++			"PICKED_UP, REQUESTED, false", "PICKED_UP, ASSIGNED, false", "PICKED_UP, PICKED_UP, false",
++			"PICKED_UP, DELIVERED, true", "PICKED_UP, EXCEPTION, true",
++			"DELIVERED, REQUESTED, false", "DELIVERED, ASSIGNED, false", "DELIVERED, PICKED_UP, false",
++			"DELIVERED, DELIVERED, false", "DELIVERED, EXCEPTION, false",
++			"EXCEPTION, REQUESTED, false", "EXCEPTION, ASSIGNED, true", "EXCEPTION, PICKED_UP, false",
++			"EXCEPTION, DELIVERED, false", "EXCEPTION, EXCEPTION, false" })
++	void transitionTable(JobStatus from, JobStatus to, boolean allowed) {
++		assertEquals(allowed, from.canMoveTo(to));
++	}
++
++	@Test
++	void noStatusCanMoveToNull() {
++		for (JobStatus s : JobStatus.values()) {
++			assertFalse(s.canMoveTo(null), s + " -> null");
++		}
++	}
++
++	@Test
++	void onlyDeliveredIsClosed() {
++		for (JobStatus s : JobStatus.values()) {
++			assertEquals(s != JobStatus.DELIVERED, s.isOpen(), s.name());
++		}
++		assertTrue(JobStatus.EXCEPTION.isOpen());
++	}
++}
+diff --git a/test/deliveraid/model/RoutePlannerTest.java b/test/deliveraid/model/RoutePlannerTest.java
+new file mode 100644
+index 0000000..bac0d08
+--- /dev/null
++++ b/test/deliveraid/model/RoutePlannerTest.java
+@@ -0,0 +1,90 @@
++package deliveraid.model;
++
++import static deliveraid.support.Fixtures.job;
++import static deliveraid.support.Fixtures.location;
++import static deliveraid.support.Fixtures.lookup;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import java.util.function.IntFunction;
++
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++import deliveraid.model.RoutePlanner.Stop;
++
++@DisplayName("RoutePlanner: distances and nearest-neighbour stop order")
++class RoutePlannerTest {
++
++	private static final Location OTTAWA = location(1, 45.4215, -75.6972);
++	private static final Location MONTREAL = location(2, 45.5017, -73.5673);
++
++	@Test
++	void distanceBetweenOttawaAndMontrealIsAbout166Km() {
++		double km = RoutePlanner.distanceKm(OTTAWA, MONTREAL);
++		assertEquals(166, km, 3);
++	}
++
++	@Test
++	void distanceIsSymmetricAndZeroToItself() {
++		assertEquals(0, RoutePlanner.distanceKm(OTTAWA, OTTAWA), 1e-9);
++		assertEquals(RoutePlanner.distanceKm(OTTAWA, MONTREAL), RoutePlanner.distanceKm(MONTREAL, OTTAWA), 1e-9);
++	}
++
++	@Test
++	void everyPickupComesBeforeItsDropoff() {
++		IntFunction<Location> at = lookup(location(1, 45.40, -75.70), location(2, 45.45, -75.60),
++				location(3, 45.38, -75.75), location(4, 45.42, -75.65), location(5, 45.30, -75.90),
++				location(6, 45.50, -75.50));
++		List<Job> jobs = List.of(job(101, 1, 2, JobStatus.ASSIGNED, 1), job(102, 3, 4, JobStatus.ASSIGNED, 1),
++				job(103, 5, 6, JobStatus.ASSIGNED, 1));
++
++		List<Stop> route = RoutePlanner.order(jobs, at);
++
++		assertEquals(6, route.size());
++		Set<Integer> picked = new HashSet<>();
++		for (Stop s : route) {
++			if (s.pickup()) {
++				picked.add(s.job().getId());
++			} else {
++				assertTrue(picked.contains(s.job().getId()), "drop-off before pickup for J-" + s.job().getId());
++			}
++		}
++	}
++
++	@Test
++	void pickedUpJobsNeedOnlyADropoffStop() {
++		IntFunction<Location> at = lookup(location(1, 45.40, -75.70), location(2, 45.45, -75.60));
++		List<Stop> route = RoutePlanner.order(List.of(job(101, 1, 2, JobStatus.PICKED_UP, 1)), at);
++
++		assertEquals(1, route.size());
++		assertFalse(route.get(0).pickup());
++		assertEquals(2, route.get(0).location().getId());
++	}
++
++	@Test
++	void choosesTheNearestAllowedStopEachTime() {
++		// Pickups at 0, 10 and 20 km east of the start along one line; drop-offs just past each pickup.
++		IntFunction<Location> at = lookup(location(1, 45.0, -75.000), location(2, 45.0, -74.999),
++				location(3, 45.0, -74.873), location(4, 45.0, -74.872), location(5, 45.0, -74.746),
++				location(6, 45.0, -74.745));
++		List<Job> jobs = List.of(job(101, 1, 2, JobStatus.ASSIGNED, 1), job(102, 3, 4, JobStatus.ASSIGNED, 1),
++				job(103, 5, 6, JobStatus.ASSIGNED, 1));
++
++		List<Integer> visited = new ArrayList<>();
++		RoutePlanner.order(jobs, at).forEach(s -> visited.add(s.location().getId()));
++
++		assertEquals(List.of(1, 2, 3, 4, 5, 6), visited);
++	}
++
++	@Test
++	void jobsWithAMissingLocationAreSkipped() {
++		IntFunction<Location> at = lookup(location(1, 45.40, -75.70));
++		assertTrue(RoutePlanner.order(List.of(job(101, 1, 99, JobStatus.ASSIGNED, 1)), at).isEmpty());
++	}
++}
+diff --git a/test/deliveraid/server/DispatchServerIT.java b/test/deliveraid/server/DispatchServerIT.java
+new file mode 100644
+index 0000000..dcd2b39
+--- /dev/null
++++ b/test/deliveraid/server/DispatchServerIT.java
+@@ -0,0 +1,140 @@
++package deliveraid.server;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++import deliveraid.dao.DriverDAOImpl;
++import deliveraid.dao.JobDAOImpl;
++import deliveraid.dao.LocationDAOImpl;
++import deliveraid.dao.Transition;
++import deliveraid.model.Driver;
++import deliveraid.model.Job;
++import deliveraid.model.JobStatus;
++import deliveraid.support.DriverSocket;
++import deliveraid.support.TestData;
++
++/**
++ * Starts a real DispatchServer on free ports and drives it over TCP and UDP the way the Swing driver app does.
++ */
++@DisplayName("DispatchServer protocol over TCP/UDP")
++class DispatchServerIT {
++
++	private final JobDAOImpl jobs = new JobDAOImpl();
++	private DispatchServer server;
++	private TestData data;
++	private Driver ana;
++	private Driver ben;
++
++	@BeforeEach
++	void startServer() throws Exception {
++		data = TestData.freshDatabase();
++		ana = data.driver("Ana", "1234");
++		ben = data.driver("Ben", "5678");
++		server = new DispatchServer(0, 0, new DriverDAOImpl(), jobs, new LocationDAOImpl(), new TelemetryProcessor());
++		server.start();
++	}
++
++	@AfterEach
++	void stopServer() throws InterruptedException {
++		server.stop();
++	}
++
++	private Job assignedTo(Driver d) throws Exception {
++		Job job = data.job();
++		return jobs.advance(job.getId(), JobStatus.ASSIGNED, d.getId(), "dispatcher", d.getName()).job();
++	}
++
++	@Test
++	void aWrongPinIsDenied() throws Exception {
++		try (DriverSocket driver = new DriverSocket(server.getPort())) {
++			driver.send(Protocol.HELLO, ana.getId(), "0000");
++			assertEquals("DENIED\tWrong driver ID or PIN, or the driver is not active.", driver.expect(Protocol.DENIED));
++		}
++	}
++
++	@Test
++	void loginSendsWelcomeThenTheDriversOpenJobs() throws Exception {
++		Job job = assignedTo(ana);
++		try (DriverSocket driver = new DriverSocket(server.getPort())) {
++			driver.login(ana.getId(), "1234", "Ana");
++			String assign = driver.expect(Protocol.ASSIGN, job.getId());
++			assertEquals("ASSIGNED", Protocol.fields(assign)[2]);
++			assertTrue(server.isOnline(ana.getId()));
++		}
++	}
++
++	@Test
++	void aPickupIsAcknowledgedAndSaved() throws Exception {
++		Job job = assignedTo(ana);
++		try (DriverSocket driver = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana")) {
++			driver.send(Protocol.EVENT, job.getId(), JobStatus.PICKED_UP, "Cooler sealed");
++			driver.expect(Protocol.ACK, job.getId(), JobStatus.PICKED_UP);
++		}
++		assertEquals(JobStatus.PICKED_UP, jobs.findById(job.getId()).getStatus());
++	}
++
++	@Test
++	void aDriverCannotMoveSomeoneElsesJob() throws Exception {
++		Job bensJob = assignedTo(ben);
++		try (DriverSocket driver = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana")) {
++			driver.send(Protocol.EVENT, bensJob.getId(), JobStatus.PICKED_UP, "");
++			assertEquals("ERR\tThis job is not assigned to you.", driver.expect(Protocol.ERR));
++		}
++		assertEquals(JobStatus.ASSIGNED, jobs.findById(bensJob.getId()).getStatus());
++	}
++
++	@Test
++	void aWarmReadingOverUdpRaisesAnAlert() throws Exception {
++		Job job = assignedTo(ana);
++		try (DriverSocket driver = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana")) {
++			driver.send(Protocol.EVENT, job.getId(), JobStatus.PICKED_UP, "");
++			driver.expect(Protocol.ACK, job.getId());
++			DriverSocket.sendTelemetry(server.getTelemetryPort(), ana.getId(), job.getId(), 5.0);
++			DriverSocket.sendTelemetry(server.getTelemetryPort(), ana.getId(), job.getId(), 9.6);
++			assertEquals("ALERT\t" + job.getId() + "\t9.6\t2.0\t8.0", driver.expect(Protocol.ALERT, job.getId()));
++		}
++	}
++
++	@Test
++	void reassigningMovesTheJobBetweenDrivers() throws Exception {
++		Job job = assignedTo(ana);
++		try (DriverSocket a = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana");
++				DriverSocket b = new DriverSocket(server.getPort()).login(ben.getId(), "5678", "Ben")) {
++			a.expect(Protocol.ASSIGN, job.getId());
++			Transition t = jobs.advance(job.getId(), JobStatus.ASSIGNED, ben.getId(), "dispatcher", "Ben");
++			server.pushJob(t.job(), ana.getId());
++			a.expect(Protocol.REMOVE, job.getId());
++			b.expect(Protocol.ASSIGN, job.getId());
++		}
++	}
++
++	@Test
++	void aDeliveredJobIsAcknowledgedThenRemoved() throws Exception {
++		Job job = assignedTo(ana);
++		try (DriverSocket driver = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana")) {
++			driver.send(Protocol.EVENT, job.getId(), JobStatus.PICKED_UP, "");
++			driver.expect(Protocol.ACK, job.getId(), JobStatus.PICKED_UP);
++			driver.send(Protocol.EVENT, job.getId(), JobStatus.DELIVERED, "");
++			driver.expect(Protocol.ACK, job.getId(), JobStatus.DELIVERED);
++			driver.expect(Protocol.REMOVE, job.getId());
++		}
++	}
++
++	@Test
++	void byeTakesTheDriverOffline() throws Exception {
++		try (DriverSocket driver = new DriverSocket(server.getPort()).login(ana.getId(), "1234", "Ana")) {
++			driver.send(Protocol.BYE);
++			long deadline = System.currentTimeMillis() + 3000;
++			while (server.isOnline(ana.getId()) && System.currentTimeMillis() < deadline) {
++				Thread.sleep(50);
++			}
++		}
++		assertFalse(server.isOnline(ana.getId()));
++	}
++}
+diff --git a/test/deliveraid/server/ProtocolTest.java b/test/deliveraid/server/ProtocolTest.java
+new file mode 100644
+index 0000000..3d986c0
+--- /dev/null
++++ b/test/deliveraid/server/ProtocolTest.java
+@@ -0,0 +1,39 @@
++package deliveraid.server;
++
++import static org.junit.jupiter.api.Assertions.assertArrayEquals;
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++import org.junit.jupiter.api.DisplayName;
++import org.junit.jupiter.api.Test;
++
++@DisplayName("Protocol: message encoding")
++class ProtocolTest {
++
++	@Test
++	void fieldsAreJoinedWithTabs() {
++		assertEquals("HELLO\t1\t1234", Protocol.line(Protocol.HELLO, 1, "1234"));
++	}
++
++	@Test
++	void nullFieldsBecomeEmpty() {
++		assertEquals("EVENT\t101\tPICKED_UP\t", Protocol.line(Protocol.EVENT, 101, "PICKED_UP", null));
++	}
++
++	@Test
++	void tabsAndLineBreaksInsideAFieldAreReplaced() {
++		assertEquals("EVENT\t101\tDELIVERED\tleft at  front desk", Protocol.line(Protocol.EVENT, 101, "DELIVERED",
++				"left at\t\nfront desk"));
++	}
++
++	@Test
++	void fieldsKeepTrailingEmptyValues() {
++		assertArrayEquals(new String[] { "EVENT", "101", "PICKED_UP", "" },
++				Protocol.fields("EVENT\t101\tPICKED_UP\t"));
++	}
++
++	@Test
++	void lineAndFieldsRoundTrip() {
++		String msg = Protocol.line(Protocol.TELEMETRY, 1, 101, 9.6);
++		assertArrayEquals(new String[] { "TELEMETRY", "1", "101", "9.6" }, Protocol.fields(msg));
++	}
++}
+diff --git a/test/deliveraid/support/DriverSocket.java b/test/deliveraid/support/DriverSocket.java
+new file mode 100644
+index 0000000..886a2a1
+--- /dev/null
++++ b/test/deliveraid/support/DriverSocket.java
+@@ -0,0 +1,87 @@
++package deliveraid.support;
++
++import static org.junit.jupiter.api.Assertions.fail;
++
++import java.io.BufferedReader;
++import java.io.IOException;
++import java.io.InputStreamReader;
++import java.io.OutputStreamWriter;
++import java.io.PrintWriter;
++import java.net.DatagramPacket;
++import java.net.DatagramSocket;
++import java.net.InetAddress;
++import java.net.Socket;
++import java.net.SocketTimeoutException;
++import java.nio.charset.StandardCharsets;
++import java.util.ArrayList;
++import java.util.List;
++
++import deliveraid.server.Protocol;
++
++/** A raw TCP client that speaks the driver protocol, for tests against a running server. */
++public final class DriverSocket implements AutoCloseable {
++
++	private static final int TIMEOUT_MS = 5000;
++
++	private final Socket socket;
++	private final PrintWriter out;
++	private final BufferedReader in;
++	private final List<String> received = new ArrayList<>();
++
++	public DriverSocket(int port) throws IOException {
++		socket = new Socket(InetAddress.getLoopbackAddress(), port);
++		socket.setSoTimeout(TIMEOUT_MS);
++		out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8), true);
++		in = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
++	}
++
++	public void send(String command, Object... fields) {
++		out.println(Protocol.line(command, fields));
++	}
++
++	/** Reads lines until one starts with the given fields joined by tabs; fails after the timeout. */
++	public String expect(Object... prefixFields) throws IOException {
++		String prefix = Protocol.line(String.valueOf(prefixFields[0]),
++				java.util.Arrays.copyOfRange(prefixFields, 1, prefixFields.length));
++		try {
++			String line;
++			while ((line = in.readLine()) != null) {
++				received.add(line);
++				if (line.startsWith(prefix)) {
++					return line;
++				}
++			}
++			fail("Connection closed before '" + show(prefix) + "'. Received: " + shown());
++		} catch (SocketTimeoutException e) {
++			fail("No '" + show(prefix) + "' within " + TIMEOUT_MS + " ms. Received: " + shown());
++		}
++		return null;
++	}
++
++	/** Logs in and waits for WELCOME. */
++	public DriverSocket login(int driverId, String pin, String name) throws IOException {
++		send(Protocol.HELLO, driverId, pin);
++		expect(Protocol.WELCOME, name);
++		return this;
++	}
++
++	public static void sendTelemetry(int port, int driverId, int jobId, double celsius) throws IOException {
++		byte[] data = Protocol.line(Protocol.TELEMETRY, driverId, jobId, celsius).getBytes(StandardCharsets.UTF_8);
++		try (DatagramSocket udp = new DatagramSocket()) {
++			udp.send(new DatagramPacket(data, data.length, InetAddress.getLoopbackAddress(), port));
++		}
++	}
++
++	private String shown() {
++		return received.stream().map(DriverSocket::show).toList().toString();
++	}
++
++	private static String show(String line) {
++		return line.replace(Protocol.SEP, " | ");
++	}
++
++	@Override
++	public void close() throws IOException {
++		socket.close();
++	}
++}
+diff --git a/test/deliveraid/support/Fixtures.java b/test/deliveraid/support/Fixtures.java
+new file mode 100644
+index 0000000..61aa7b7
+--- /dev/null
++++ b/test/deliveraid/support/Fixtures.java
+@@ -0,0 +1,60 @@
++package deliveraid.support;
++
++import java.time.LocalDateTime;
++import java.util.HashMap;
++import java.util.Map;
++import java.util.function.IntFunction;
++
++import deliveraid.model.Driver;
++import deliveraid.model.Job;
++import deliveraid.model.JobStatus;
++import deliveraid.model.Location;
++
++/** Small builders for model objects used across tests. */
++public final class Fixtures {
++
++	private Fixtures() {
++	}
++
++	public static Location location(int id, double lat, double lon) {
++		Location l = new Location();
++		l.setId(id);
++		l.setLabel("L" + id);
++		l.setAddress(id + " Test St");
++		l.setLat(lat);
++		l.setLon(lon);
++		return l;
++	}
++
++	public static Job job(int id, int pickupId, int dropoffId, JobStatus status, Integer driverId) {
++		Job j = new Job();
++		j.setId(id);
++		j.setPickupLocationId(pickupId);
++		j.setDropoffLocationId(dropoffId);
++		j.setStatus(status);
++		j.setDriverId(driverId);
++		j.setPickupBy(LocalDateTime.of(2026, 1, 5, 9, 0));
++		j.setDropoffBy(LocalDateTime.of(2026, 1, 5, 11, 0));
++		j.setTempMin(2);
++		j.setTempMax(8);
++		return j;
++	}
++
++	public static Driver driver(int id, String name) {
++		Driver d = new Driver();
++		d.setId(id);
++		d.setName(name);
++		d.setPin("1111");
++		d.setActive(true);
++		return d;
++	}
++
++	/** A location lookup backed by a map, standing in for the location DAO. */
++	public static IntFunction<Location> lookup(Location... locations) {
++		Map<Integer, Location> byId = new HashMap<>();
++		for (Location l : locations) {
++			byId.put(l.getId(), l);
++		}
++		return byId::get;
++	}
++}
+diff --git a/test/deliveraid/support/TestData.java b/test/deliveraid/support/TestData.java
+new file mode 100644
+index 0000000..a4e612a
+--- /dev/null
++++ b/test/deliveraid/support/TestData.java
+@@ -0,0 +1,73 @@
++package deliveraid.support;
++
++import java.sql.SQLException;
++import java.time.LocalDateTime;
++
++import deliveraid.dao.ClientDAOImpl;
++import deliveraid.dao.DBConnection;
++import deliveraid.dao.DriverDAOImpl;
++import deliveraid.dao.JobDAOImpl;
++import deliveraid.dao.LocationDAOImpl;
++import deliveraid.model.Client;
++import deliveraid.model.Driver;
++import deliveraid.model.Job;
++import deliveraid.model.Location;
++
++/** Seeds a fresh in-memory database with one client, two locations and drivers on demand. */
++public final class TestData {
++
++	public final Client client;
++	public final Location pickup;
++	public final Location dropoff;
++
++	private TestData(Client client, Location pickup, Location dropoff) {
++		this.client = client;
++		this.pickup = pickup;
++		this.dropoff = dropoff;
++	}
++
++	/** Replaces the database with an empty in-memory one and adds a client with two locations. */
++	public static TestData freshDatabase() throws SQLException {
++		DBConnection.useDatabase(DBConnection.MEMORY_URL);
++		Client c = new Client();
++		c.setName("Clinic A");
++		c.setType("Clinic");
++		c.setPhone("613-555-0101");
++		new ClientDAOImpl().insert(c);
++		return new TestData(c, location(c, "Front desk", 45.4072, -75.6880), location(c, "West wing", 45.4050, -75.6905));
++	}
++
++	private static Location location(Client c, String label, double lat, double lon) throws SQLException {
++		Location l = new Location();
++		l.setClientId(c.getId());
++		l.setLabel(label);
++		l.setAddress(label + ", Ottawa");
++		l.setLat(lat);
++		l.setLon(lon);
++		return new LocationDAOImpl().insert(l);
++	}
++
++	public Driver driver(String name, String pin) throws SQLException {
++		Driver d = new Driver();
++		d.setName(name);
++		d.setPin(pin);
++		d.setActive(true);
++		return new DriverDAOImpl().insert(d);
++	}
++
++	public Job job(LocalDateTime dropoffBy) throws SQLException {
++		Job j = new Job();
++		j.setClientId(client.getId());
++		j.setPickupLocationId(pickup.getId());
++		j.setDropoffLocationId(dropoff.getId());
++		j.setPickupBy(dropoffBy.minusHours(1));
++		j.setDropoffBy(dropoffBy);
++		j.setTempMin(2);
++		j.setTempMax(8);
++		return new JobDAOImpl().insert(j, "dispatcher").job();
++	}
++
++	public Job job() throws SQLException {
++		return job(LocalDateTime.now().plusHours(2).withNano(0).withSecond(0));
++	}
++}
